@@ -1,0 +1,6 @@
+{
+  "name": "WALLDECOR99",
+  "description": "WALLDECOR99 — Style Your Space. Premium digital interior decoration catalogue, smart room design tools, material calculator, and instant quotation platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

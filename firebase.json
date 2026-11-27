@@ -1,0 +1,10 @@
+{
+  "firestore": {
+    "database": "ai-studio-walldecor99-a86e6a95-bc03-434c-862b-296e5dae93ce",
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "storage": {
+    "rules": "storage.rules"
+  }
+}

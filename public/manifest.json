@@ -1,0 +1,10 @@
+{
+  "name": "WALLDECOR99 — Style Your Space",
+  "short_name": "WALLDECOR99",
+  "description": "Premium interior decoration catalogue and smart interior design tools.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF8F2",
+  "theme_color": "#C5A574",
+  "orientation": "portrait-primary"
+}

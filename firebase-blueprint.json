@@ -1,0 +1,738 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated WALLDECOR99 customer, staff, or admin profile document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "city": { "type": "string", "maxLength": 80 },
+        "customerType": {
+          "type": "string",
+          "enum": ["Homeowner", "Interior Designer", "Architect", "Contractor"]
+        },
+        "role": {
+          "type": "string",
+          "enum": ["customer", "staff", "super_admin"]
+        },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "preferredLanguage": { "type": "string", "enum": ["en", "hi"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "AdminRegistryEntry": {
+      "title": "AdminRegistryEntry",
+      "description": "Trusted Super Admin authorization record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "StaffRegistryEntry": {
+      "title": "StaffRegistryEntry",
+      "description": "Trusted Staff authorization record with assigned product categories.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "assignedCategories": { "type": "array", "description": "Up to 20 category IDs assigned to staff" },
+        "active": { "type": "boolean" },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "active", "grantedBy", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Public interior decoration product specification without confidential supplier/cost data.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "skuLower": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "nameLower": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "nameHi": { "type": "string", "maxLength": 200 },
+        "categoryId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subcategoryId": { "type": "string", "maxLength": 80 },
+        "subcategory": { "type": "string", "maxLength": 100 },
+        "brand": { "type": "string", "maxLength": 100 },
+        "collection": { "type": "string", "maxLength": 120 },
+        "catalogueName": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "material": { "type": "string", "maxLength": 140 },
+        "color": { "type": "string", "maxLength": 80 },
+        "colors": { "type": "array", "description": "Up to 12 colour swatch maps" },
+        "design": { "type": "string", "maxLength": 120 },
+        "texture": { "type": "string", "maxLength": 100 },
+        "style": { "type": "string", "maxLength": 100 },
+        "styleTags": { "type": "array", "description": "Up to 12 style/material tags" },
+        "rooms": { "type": "array", "description": "Up to 10 suitable room names" },
+        "width": { "type": "string", "maxLength": 60 },
+        "height": { "type": "string", "maxLength": 60 },
+        "thickness": { "type": "string", "maxLength": 60 },
+        "dimensions": { "type": "string", "maxLength": 120 },
+        "finish": { "type": "string", "maxLength": 100 },
+        "coverageSqFt": { "type": "number" },
+        "unit": { "type": "string", "enum": ["per roll", "per panel", "per sqft", "per piece"] },
+        "price": { "type": "number" },
+        "mrp": { "type": "number" },
+        "discountPercent": { "type": "number" },
+        "availability": { "type": "string", "enum": ["In Stock", "Low Stock", "Made to Order", "Out of Stock"] },
+        "mainImage": { "type": "string", "maxLength": 600 },
+        "images": { "type": "array", "description": "Up to 10 image URLs" },
+        "thumbnailImage": { "type": "string", "maxLength": 600 },
+        "visualizerTextureImage": { "type": "string", "maxLength": 600 },
+        "installationInfo": { "type": "string", "maxLength": 1500 },
+        "featured": { "type": "boolean" },
+        "trending": { "type": "boolean" },
+        "isNew": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "archived": { "type": "boolean" },
+        "isDemoData": { "type": "boolean" },
+        "searchKeywords": { "type": "array", "description": "Up to 30 normalized search tokens" },
+        "attributes": { "type": "object", "description": "Flexible category-specific material attributes" },
+        "supplierSku": { "type": "string", "maxLength": 60 },
+        "sourceCatalogueId": { "type": "string", "maxLength": 80 },
+        "sourcePageNumber": { "type": "number" },
+        "cropCoordinates": { "type": "object" },
+        "mediaGallery": { "type": "object" },
+        "imageFingerprint": { "type": "string", "maxLength": 120 },
+        "rightsConfirmed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "code", "skuLower", "name", "nameLower", "categoryId",
+        "material", "price", "unit", "coverageSqFt", "availability",
+        "published", "archived", "featured", "createdAt", "updatedAt"
+      ]
+    },
+    "ProductCommercial": {
+      "title": "ProductCommercial",
+      "description": "Admin-only confidential supplier, purchase cost, and profit margin data.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "supplierName": { "type": "string", "maxLength": 140 },
+        "supplierCode": { "type": "string", "maxLength": 60 },
+        "supplierContact": { "type": "string", "maxLength": 120 },
+        "purchasePrice": { "type": "number" },
+        "profitMarginPercent": { "type": "number" },
+        "minOrderQty": { "type": "number" },
+        "internalNotes": { "type": "string", "maxLength": 1000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "supplierName", "purchasePrice", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Top-level product category with 3D icon asset reference.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "maxLength": 80 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "nameHi": { "type": "string", "maxLength": 100 },
+        "shortDesc": { "type": "string", "maxLength": 240 },
+        "iconImage": { "type": "string", "maxLength": 600 },
+        "sortOrder": { "type": "number" },
+        "isDemoData": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "slug", "name", "iconImage", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "Subcategory": {
+      "title": "Subcategory",
+      "description": "Nested subcategory linked to a parent category.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryId": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "isDemoData": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "categoryId", "name", "createdAt", "updatedAt"]
+    },
+    "Brand": {
+      "title": "Brand",
+      "description": "Curated architectural interior brand.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "origin": { "type": "string", "maxLength": 80 },
+        "specialty": { "type": "string", "maxLength": 180 },
+        "logoImage": { "type": "string", "maxLength": 600 },
+        "isDemoData": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "origin", "createdAt", "updatedAt"]
+    },
+    "Collection": {
+      "title": "Collection",
+      "description": "Seasonal or thematic design collection.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "season": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 400 },
+        "coverImage": { "type": "string", "maxLength": 600 },
+        "isDemoData": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "season", "createdAt", "updatedAt"]
+    },
+    "CatalogueDocument": {
+      "title": "CatalogueDocument",
+      "description": "Digital PDF lookbook or product catalogue specification.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "categoryId": { "type": "string", "maxLength": 80 },
+        "collectionName": { "type": "string", "maxLength": 120 },
+        "brand": { "type": "string", "maxLength": 100 },
+        "supplierId": { "type": "string", "maxLength": 128 },
+        "year": { "type": "string", "maxLength": 20 },
+        "skuPrefix": { "type": "string", "maxLength": 12 },
+        "coverImage": { "type": "string", "maxLength": 600 },
+        "pdfUrl": { "type": "string", "maxLength": 600 },
+        "sourcePdfStoragePath": { "type": "string", "maxLength": 400 },
+        "pageCount": { "type": "number" },
+        "productCount": { "type": "number" },
+        "published": { "type": "boolean" },
+        "isPublicPdf": { "type": "boolean" },
+        "rightsConfirmed": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["draft", "active", "archived"] },
+        "defaultMaterial": { "type": "string", "maxLength": 120 },
+        "defaultDimensions": { "type": "string", "maxLength": 120 },
+        "defaultUnit": { "type": "string", "enum": ["per roll", "per panel", "per sqft", "per piece"] },
+        "defaultSellingPrice": { "type": "number" },
+        "isDemoData": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "published", "createdAt", "updatedAt"]
+    },
+    "Banner": {
+      "title": "Banner",
+      "description": "Homepage hero banner slide managed from Admin Dashboard.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eyebrow": { "type": "string", "maxLength": 100 },
+        "headline": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "sub": { "type": "string", "maxLength": 200 },
+        "image": { "type": "string", "maxLength": 600 },
+        "targetCategory": { "type": "string", "maxLength": 80 },
+        "sortOrder": { "type": "number" },
+        "active": { "type": "boolean" },
+        "isDemoData": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "headline", "image", "sortOrder", "active", "createdAt", "updatedAt"]
+    },
+    "WishlistItem": {
+      "title": "WishlistItem",
+      "description": "Customer-owned saved product in users/{userId}/wishlist/{productId}.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "userId", "createdAt"]
+    },
+    "RecentlyViewedItem": {
+      "title": "RecentlyViewedItem",
+      "description": "Customer-owned recently viewed product entry.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "viewedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "userId", "viewedAt"]
+    },
+    "SavedProject": {
+      "title": "SavedProject",
+      "description": "Customer room calculation, dimensions, selected finishes, and future AI preview metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "roomType": { "type": "string", "maxLength": 60 },
+        "productId": { "type": "string", "maxLength": 128 },
+        "productName": { "type": "string", "maxLength": 180 },
+        "selectedWallpaperId": { "type": "string", "maxLength": 128 },
+        "selectedWallPanelId": { "type": "string", "maxLength": 128 },
+        "selectedFlooringId": { "type": "string", "maxLength": 128 },
+        "combinationId": { "type": "string", "maxLength": 128 },
+        "roomPhotoUrl": { "type": "string", "maxLength": 600 },
+        "aiPreviewStatus": { "type": "string", "enum": ["none", "queued", "ready"] },
+        "widthFt": { "type": "number" },
+        "heightFt": { "type": "number" },
+        "deductionsSqFt": { "type": "number" },
+        "wastagePercent": { "type": "number" },
+        "netAreaSqFt": { "type": "number" },
+        "unitsRequired": { "type": "number" },
+        "unitLabel": { "type": "string", "enum": ["per roll", "per panel", "per sqft", "per piece"] },
+        "estimatedMaterialCost": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "roomType", "widthFt", "heightFt", "unitsRequired", "unitLabel", "estimatedMaterialCost", "createdAt", "updatedAt"]
+    },
+    "Quotation": {
+      "title": "Quotation",
+      "description": "Formal itemized quotation owned by customer or created by staff/admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quoteNumber": { "type": "string", "maxLength": 40 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerPhone": { "type": "string", "minLength": 5, "maxLength": 32 },
+        "projectTitle": { "type": "string", "maxLength": 160 },
+        "projectAddress": { "type": "string", "maxLength": 240 },
+        "items": { "type": "array", "description": "Bounded up to 30 quotation line items" },
+        "includeInstallation": { "type": "boolean" },
+        "installationRatePercent": { "type": "number" },
+        "gstPercent": { "type": "number" },
+        "discountPercent": { "type": "number" },
+        "subtotal": { "type": "number" },
+        "installationCost": { "type": "number" },
+        "gstAmount": { "type": "number" },
+        "grandTotal": { "type": "number" },
+        "status": { "type": "string", "enum": ["Draft", "Sent", "Approved", "Archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "quoteNumber", "customerName", "customerPhone", "projectTitle", "items", "grandTotal", "status", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer order record linked to userId and optionally assigned staff.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignedStaffId": { "type": "string", "maxLength": 128 },
+        "reference": { "type": "string", "maxLength": 40 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerPhone": { "type": "string", "minLength": 5, "maxLength": 32 },
+        "channel": { "type": "string", "enum": ["Web Bag", "WhatsApp", "Quotation"] },
+        "itemsSummary": { "type": "string", "maxLength": 1000 },
+        "totalValue": { "type": "number" },
+        "status": { "type": "string", "enum": ["New Enquiry", "In Review", "Confirmed", "Dispatched", "Delivered", "Cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "reference", "customerName", "customerPhone", "channel", "itemsSummary", "totalValue", "status", "createdAt", "updatedAt"]
+    },
+    "Enquiry": {
+      "title": "Enquiry",
+      "description": "Customer product or installation enquiry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerPhone": { "type": "string", "minLength": 5, "maxLength": 32 },
+        "city": { "type": "string", "maxLength": 80 },
+        "productId": { "type": "string", "maxLength": 128 },
+        "productName": { "type": "string", "maxLength": 180 },
+        "message": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["New", "Contacted", "Quoted", "Closed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "customerName", "customerPhone", "message", "status", "createdAt", "updatedAt"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Application-wide public configuration (brand, WhatsApp, GST/installation defaults).",
+      "type": "object",
+      "properties": {
+        "brandName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "tagline": { "type": "string", "maxLength": 120 },
+        "whatsappNumber": { "type": "string", "maxLength": 24 },
+        "supportEmail": { "type": "string", "maxLength": 160 },
+        "defaultGstPercent": { "type": "number" },
+        "defaultInstallationPercent": { "type": "number" },
+        "currencySymbol": { "type": "string", "maxLength": 8 },
+        "showSampleDataBanner": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brandName", "tagline", "whatsappNumber", "defaultGstPercent", "defaultInstallationPercent", "currencySymbol", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable administrative audit trail record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "actorRole": { "type": "string", "enum": ["super_admin", "staff"] },
+        "action": { "type": "string", "maxLength": 80 },
+        "entityType": { "type": "string", "maxLength": 60 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorUid", "actorEmail", "actorRole", "action", "entityType", "entityId", "summary", "createdAt"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Private Super Admin-only supplier directory record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "supplierName": { "type": "string", "maxLength": 140 },
+        "companyName": { "type": "string", "maxLength": 160 },
+        "contactPerson": { "type": "string", "maxLength": 120 },
+        "mobileNumber": { "type": "string", "maxLength": 32 },
+        "whatsappNumber": { "type": "string", "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 160 },
+        "city": { "type": "string", "maxLength": 80 },
+        "state": { "type": "string", "maxLength": 80 },
+        "address": { "type": "string", "maxLength": 400 },
+        "gstNumber": { "type": "string", "maxLength": 32 },
+        "productCategories": { "type": "array" },
+        "brandsSupplied": { "type": "array" },
+        "leadTimeDays": { "type": "number" },
+        "paymentTerms": { "type": "string", "maxLength": 180 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "supplierName", "companyName", "contactPerson", "mobileNumber", "city", "status", "createdAt", "updatedAt"]
+    },
+    "ProductPrivateDetail": {
+      "title": "ProductPrivateDetail",
+      "description": "Super Admin-only confidential landed cost, markup, margin, and dealer pricing.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "maxLength": 128 },
+        "supplierId": { "type": "string", "maxLength": 128 },
+        "supplierName": { "type": "string", "maxLength": 140 },
+        "supplierSku": { "type": "string", "maxLength": 60 },
+        "purchasePrice": { "type": "number" },
+        "freightCost": { "type": "number" },
+        "handlingCost": { "type": "number" },
+        "installationLabor": { "type": "number" },
+        "additionalCost": { "type": "number" },
+        "landedCost": { "type": "number" },
+        "markupPercent": { "type": "number" },
+        "grossMarginPercent": { "type": "number" },
+        "dealerPrice": { "type": "number" },
+        "retailPrice": { "type": "number" },
+        "internalNotes": { "type": "string", "maxLength": 1000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "supplierName", "purchasePrice", "landedCost", "updatedAt"]
+    },
+    "CataloguePage": {
+      "title": "CataloguePage",
+      "description": "Extracted PDF page metadata, detected codes, and crop region coordinates (Admin/Staff only).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "catalogueId": { "type": "string", "maxLength": 128 },
+        "pageNumber": { "type": "number" },
+        "detectedCodes": { "type": "array" },
+        "extractedTextSnippet": { "type": "string", "maxLength": 1000 },
+        "cropRegions": { "type": "array" },
+        "processed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "catalogueId", "pageNumber", "processed", "createdAt", "updatedAt"]
+    },
+    "ProductDraft": {
+      "title": "ProductDraft",
+      "description": "Unpublished product review draft created by PDF, Excel/CSV, Image, or ZIP imports (Admin/Staff only).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "importJobId": { "type": "string", "maxLength": 128 },
+        "sourceType": { "type": "string", "enum": ["pdf", "excel", "csv", "images", "zip", "manual"] },
+        "sourceCatalogueId": { "type": "string", "maxLength": 128 },
+        "sourceCatalogueName": { "type": "string", "maxLength": 140 },
+        "sourcePageNumber": { "type": "number" },
+        "cropCoordinates": { "type": "object" },
+        "code": { "type": "string", "maxLength": 40 },
+        "supplierSku": { "type": "string", "maxLength": 60 },
+        "name": { "type": "string", "maxLength": 180 },
+        "nameHi": { "type": "string", "maxLength": 200 },
+        "categoryId": { "type": "string", "maxLength": 80 },
+        "subcategory": { "type": "string", "maxLength": 100 },
+        "brand": { "type": "string", "maxLength": 100 },
+        "collection": { "type": "string", "maxLength": 120 },
+        "material": { "type": "string", "maxLength": 140 },
+        "color": { "type": "string", "maxLength": 80 },
+        "design": { "type": "string", "maxLength": 120 },
+        "texture": { "type": "string", "maxLength": 100 },
+        "style": { "type": "string", "maxLength": 100 },
+        "dimensions": { "type": "string", "maxLength": 120 },
+        "coverageSqFt": { "type": "number" },
+        "unit": { "type": "string", "enum": ["per roll", "per panel", "per sqft", "per piece"] },
+        "purchasePrice": { "type": "number" },
+        "sellingPrice": { "type": "number" },
+        "mrp": { "type": "number" },
+        "availability": { "type": "string", "enum": ["In Stock", "Low Stock", "Made to Order", "Out of Stock"] },
+        "mainImage": { "type": "string", "maxLength": 600 },
+        "mediaGallery": { "type": "object" },
+        "imageFingerprint": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "rooms": { "type": "array" },
+        "styleTags": { "type": "array" },
+        "attributes": { "type": "object" },
+        "validationFlags": { "type": "array" },
+        "status": { "type": "string", "enum": ["draft", "approved", "rejected", "published"] },
+        "rightsConfirmed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "sourceType", "name", "categoryId", "unit", "availability", "status", "createdAt", "updatedAt"]
+    },
+    "ImportJob": {
+      "title": "ImportJob",
+      "description": "Chunked resumable bulk import job tracking & rollback manifest (Admin/Staff only).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "jobType": { "type": "string", "enum": ["pdf", "excel", "csv", "images", "zip"] },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "catalogueId": { "type": "string", "maxLength": 128 },
+        "supplierId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["pending", "processing", "completed", "partial", "failed", "rolled_back", "cancelled"] },
+        "totalItems": { "type": "number" },
+        "processedItems": { "type": "number" },
+        "createdCount": { "type": "number" },
+        "updatedCount": { "type": "number" },
+        "failedCount": { "type": "number" },
+        "skippedCount": { "type": "number" },
+        "checkpointIndex": { "type": "number" },
+        "createdProductIds": { "type": "array" },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "dryRun": { "type": "boolean" },
+        "summary": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "jobType", "fileName", "status", "totalItems", "processedItems", "actorUid", "actorEmail", "createdAt", "updatedAt"]
+    },
+    "ImportError": {
+      "title": "ImportError",
+      "description": "Row-level validation or import failure log linked to an importJob (Admin/Staff only).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "importJobId": { "type": "string", "maxLength": 128 },
+        "rowNumber": { "type": "number" },
+        "sku": { "type": "string", "maxLength": 60 },
+        "field": { "type": "string", "maxLength": 80 },
+        "message": { "type": "string", "maxLength": 500 },
+        "rawRowJson": { "type": "string", "maxLength": 2500 },
+        "resolved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "importJobId", "rowNumber", "message", "resolved", "createdAt"]
+    },
+    "PriceHistory": {
+      "title": "PriceHistory",
+      "description": "Super Admin-only batch price change log supporting controlled rollback.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "batchId": { "type": "string", "maxLength": 128 },
+        "productId": { "type": "string", "maxLength": 128 },
+        "productCode": { "type": "string", "maxLength": 60 },
+        "productName": { "type": "string", "maxLength": 180 },
+        "oldPrice": { "type": "number" },
+        "newPrice": { "type": "number" },
+        "oldMrp": { "type": "number" },
+        "newMrp": { "type": "number" },
+        "ruleSummary": { "type": "string", "maxLength": 240 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "rolledBack": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "batchId", "productId", "productCode", "oldPrice", "newPrice", "ruleSummary", "actorUid", "actorEmail", "createdAt"]
+    },
+    "SkuRegistry": {
+      "title": "SkuRegistry",
+      "description": "Transactional per-prefix SKU sequence counter ensuring collision-free auto-SKUs.",
+      "type": "object",
+      "properties": {
+        "prefix": { "type": "string", "maxLength": 12 },
+        "categoryId": { "type": "string", "maxLength": 80 },
+        "lastSequence": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["prefix", "categoryId", "lastSequence", "updatedAt"]
+    },
+    "ImportAuditLog": {
+      "title": "ImportAuditLog",
+      "description": "Append-only Super Admin audit record for bulk imports, publishing, and rollbacks.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "actorRole": { "type": "string", "enum": ["super_admin", "staff"] },
+        "action": { "type": "string", "maxLength": 80 },
+        "entityType": { "type": "string", "maxLength": 60 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorUid", "actorEmail", "actorRole", "action", "entityType", "entityId", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles (PII restricted to owner and Super Admin)."
+    },
+    "/users/{userId}/wishlist/{productId}": {
+      "schema": { "$ref": "#/entities/WishlistItem" },
+      "description": "User-specific saved wishlist items."
+    },
+    "/users/{userId}/recentlyViewed/{productId}": {
+      "schema": { "$ref": "#/entities/RecentlyViewedItem" },
+      "description": "User-specific recently viewed product history."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/SavedProject" },
+      "description": "User-specific personal project history."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRegistryEntry" },
+      "description": "Trusted Super Admin registry."
+    },
+    "/staff/{userId}": {
+      "schema": { "$ref": "#/entities/StaffRegistryEntry" },
+      "description": "Trusted Staff registry with category assignments."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Publicly browsable published interior products (10,000+ SKU scale)."
+    },
+    "/productCommercials/{productId}": {
+      "schema": { "$ref": "#/entities/ProductCommercial" },
+      "description": "Super Admin-only confidential supplier cost & profit margin documents."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Product categories with 3D icon references."
+    },
+    "/subcategories/{subcategoryId}": {
+      "schema": { "$ref": "#/entities/Subcategory" },
+      "description": "Subcategories linked to categories."
+    },
+    "/brands/{brandId}": {
+      "schema": { "$ref": "#/entities/Brand" },
+      "description": "Partner interior material brands."
+    },
+    "/collections/{collectionId}": {
+      "schema": { "$ref": "#/entities/Collection" },
+      "description": "Curated seasonal design collections."
+    },
+    "/catalogues/{catalogueId}": {
+      "schema": { "$ref": "#/entities/CatalogueDocument" },
+      "description": "Digital PDF lookbooks and catalogues."
+    },
+    "/banners/{bannerId}": {
+      "schema": { "$ref": "#/entities/Banner" },
+      "description": "Homepage hero banner carousel items."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/SavedProject" },
+      "description": "Global projects collection for customer/admin synchronization."
+    },
+    "/quotations/{quotationId}": {
+      "schema": { "$ref": "#/entities/Quotation" },
+      "description": "Formal customer and staff itemized quotations."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer order and bag enquiry records."
+    },
+    "/enquiries/{enquiryId}": {
+      "schema": { "$ref": "#/entities/Enquiry" },
+      "description": "Customer enquiries and sample requests."
+    },
+    "/appSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSettings" },
+      "description": "Storefront configuration settings (public doc readable, admin-only writable)."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only immutable administrative audit logs."
+    },
+    "/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/Supplier" },
+      "description": "Super Admin-only private supplier directory."
+    },
+    "/productPrivateDetails/{productId}": {
+      "schema": { "$ref": "#/entities/ProductPrivateDetail" },
+      "description": "Super Admin-only confidential purchase price, landed cost, markup, margin, and dealer pricing."
+    },
+    "/cataloguePages/{pageId}": {
+      "schema": { "$ref": "#/entities/CataloguePage" },
+      "description": "Admin/Staff-only PDF page extraction metadata and crop coordinates."
+    },
+    "/productDrafts/{draftId}": {
+      "schema": { "$ref": "#/entities/ProductDraft" },
+      "description": "Admin/Staff-only unpublished product drafts awaiting review and approval."
+    },
+    "/importJobs/{jobId}": {
+      "schema": { "$ref": "#/entities/ImportJob" },
+      "description": "Admin/Staff-only bulk import job execution logs and rollback manifests."
+    },
+    "/importErrors/{errorId}": {
+      "schema": { "$ref": "#/entities/ImportError" },
+      "description": "Admin/Staff-only failed import rows for review, inline fix, and retry."
+    },
+    "/priceHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/PriceHistory" },
+      "description": "Super Admin-only bulk price change audit records for rollback."
+    },
+    "/skuRegistry/{prefix}": {
+      "schema": { "$ref": "#/entities/SkuRegistry" },
+      "description": "Admin/Staff transactional SKU counter per category prefix."
+    },
+    "/importAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ImportAuditLog" },
+      "description": "Append-only import and bulk-operation audit trail."
+    }
+  }
+}
