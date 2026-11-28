@@ -14,6 +14,11 @@ import {
   Subcategory,
 } from '../types';
 import { ASSETS } from './assets';
+import {
+  FERROLI_BRAND,
+  FERROLI_COLLECTION,
+  FERROLI_WALLPAPER_PRODUCTS,
+} from './ferroliWallpapers';
 
 export const SERVICE_LOCATIONS: string[] = [
   'New Delhi',
@@ -247,6 +252,7 @@ export const SEED_BRANDS: Brand[] = [
   { id: 'br-4', name: 'Lumiere Blinds', origin: 'Germany', specialty: 'Motorized window dressings & glass films' },
   { id: 'br-5', name: 'Verdant Studio', origin: 'Netherlands', specialty: 'UV-protected green walls & landscape turf' },
   { id: 'br-6', name: 'WALLDECOR99 Signature', origin: 'India', specialty: 'Bespoke murals & designer combinations' },
+  FERROLI_BRAND,
 ];
 
 export const SEED_COLLECTIONS: Collection[] = [
@@ -278,6 +284,7 @@ export const SEED_COLLECTIONS: Collection[] = [
     description: 'Dense zero-maintenance vertical foliage and multi-tone grass turf.',
     coverImage: ASSETS.studio.greenBalcony,
   },
+  FERROLI_COLLECTION,
 ];
 
 export const SEED_PRODUCTS: Product[] = [
@@ -971,6 +978,7 @@ export const SEED_PRODUCTS: Product[] = [
     images: [ASSETS.hero.bedroomMural, ASSETS.categories.interiorCombos],
     createdAt: '2026-10-23',
   },
+  ...FERROLI_WALLPAPER_PRODUCTS,
 ];
 
 export const SEED_COMBINATIONS: DesignCombination[] = [

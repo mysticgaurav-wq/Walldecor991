@@ -952,6 +952,7 @@ export function getPublishedProductsForCatalogue(
   );
   if (explicitMatches.length > 0) return explicitMatches;
   return activePublished.filter((p) => {
+    if (p.sourceCatalogueId && p.sourceCatalogueId !== catDoc.id) return false;
     if (catDoc.brand && p.brand.toLowerCase() === catDoc.brand.toLowerCase()) return true;
     if (catDoc.categoryId && p.categoryId === catDoc.categoryId) return true;
     return false;

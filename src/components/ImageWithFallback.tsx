@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Layers } from 'lucide-react';
 
 interface ImageWithFallbackProps {
@@ -20,12 +20,18 @@ export function ImageWithFallback({
   priority = false,
   aspectClassName,
 }: ImageWithFallbackProps) {
+  const imgRef = useRef<HTMLImageElement | null>(null);
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     setFailed(false);
-    setLoaded(false);
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) {
+      setLoaded(true);
+    } else {
+      setLoaded(false);
+    }
   }, [src]);
 
   if (failed || !src) {
@@ -55,6 +61,7 @@ export function ImageWithFallback({
         {avifSrc && <source srcSet={avifSrc} type="image/avif" />}
         {webpSrc && <source srcSet={webpSrc} type="image/webp" />}
         <img
+          ref={imgRef}
           src={src}
           alt={alt}
           loading={priority ? 'eager' : 'lazy'}

@@ -116,6 +116,27 @@ export function ProductListingPage() {
     [effectiveSourceProducts, filters, categories]
   );
 
+  // Clamp page cleanly if active filters shrink totalPages
+  useEffect(() => {
+    if (filters.page > paginated.totalPages && paginated.totalPages >= 1) {
+      setFilters((prev) => ({ ...prev, page: paginated.totalPages }));
+    }
+  }, [filters.page, paginated.totalPages, setFilters]);
+
+  const pageNumbers = useMemo(() => {
+    const total = paginated.totalPages;
+    const current = paginated.currentPage;
+    if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+    const pages: Array<number | 'ellipsis'> = [1];
+    const start = Math.max(2, current - 1);
+    const end = Math.min(total - 1, current + 1);
+    if (start > 2) pages.push('ellipsis');
+    for (let p = start; p <= end; p++) pages.push(p);
+    if (end < total - 1) pages.push('ellipsis');
+    pages.push(total);
+    return pages;
+  }, [paginated.totalPages, paginated.currentPage]);
+
   const activeFilterCount = useMemo(() => {
     let count = 0;
     if (filters.categoryId && filters.categoryId !== 'all-products') count++;
@@ -639,20 +660,31 @@ export function ProductListingPage() {
                 Prev
               </button>
 
-              {Array.from({ length: paginated.totalPages }, (_, i) => i + 1).map((pageNum) => (
-                <button
-                  key={pageNum}
-                  type="button"
-                  onClick={() => setFilters((prev) => ({ ...prev, page: pageNum }))}
-                  className={`w-10 h-10 rounded-xl text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
-                    pageNum === paginated.currentPage
-                      ? 'bg-[#292929] text-white'
-                      : 'bg-white border border-[#292929]/12 text-[#292929] hover:border-[#C5A574]'
-                  }`}
-                >
-                  {pageNum}
-                </button>
-              ))}
+              {pageNumbers.map((item, idx) =>
+                item === 'ellipsis' ? (
+                  <span
+                    key={`ellipsis-${idx}`}
+                    aria-hidden="true"
+                    className="px-1.5 text-xs text-[#292929]/45 select-none"
+                  >
+                    …
+                  </span>
+                ) : (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => setFilters((prev) => ({ ...prev, page: item }))}
+                    aria-current={item === paginated.currentPage ? 'page' : undefined}
+                    className={`w-10 h-10 rounded-xl text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
+                      item === paginated.currentPage
+                        ? 'bg-[#292929] text-white'
+                        : 'bg-white border border-[#292929]/12 text-[#292929] hover:border-[#C5A574]'
+                    }`}
+                  >
+                    {item}
+                  </button>
+                )
+              )}
 
               <button
                 type="button"

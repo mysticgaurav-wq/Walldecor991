@@ -91,3 +91,30 @@ test('includes Artificial Plants category with populated products', () => {
   assert.ok(res.totalItems >= 2);
   assert.ok(res.items.every((p) => p.categoryId === 'artificial-plants'));
 });
+
+test('includes all 56 extracted FERROLI wallpapers with unique codes and searchability', () => {
+  const ferroli = SEED_PRODUCTS.filter((p) => p.brand === 'FERROLI');
+  assert.equal(ferroli.length, 56);
+  assert.equal(new Set(ferroli.map((p) => p.id)).size, 56);
+  assert.equal(new Set(ferroli.map((p) => p.code)).size, 56);
+  assert.ok(ferroli.every((p) => p.categoryId === 'wallpaper'));
+  assert.ok(ferroli.every((p) => p.images[0].startsWith('/images/ferroli/')));
+  assert.ok(ferroli.every((p) => p.images.length === 2));
+
+  const codeMatch = filterAndPaginateProducts(
+    SEED_PRODUCTS,
+    { ...DEFAULT_FILTERS, query: 'HTK-3035' },
+    SEED_CATEGORIES
+  );
+  assert.equal(codeMatch.totalItems, 1);
+  assert.equal(codeMatch.items[0].code, 'HTK-3035');
+
+  const floralMatch = filterAndPaginateProducts(
+    SEED_PRODUCTS,
+    { ...DEFAULT_FILTERS, query: 'HTK-3045' },
+    SEED_CATEGORIES
+  );
+  assert.equal(floralMatch.totalItems, 1);
+  assert.equal(floralMatch.items[0].brand, 'FERROLI');
+});
+

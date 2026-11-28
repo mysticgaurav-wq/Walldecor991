@@ -21,11 +21,11 @@ import {
   Ruler,
   ShieldCheck,
   ShoppingBag,
-  Sparkles,
   Trash2,
   User,
   X,
 } from 'lucide-react';
+import { FEATURE_FLAGS } from '../config/featureFlags';
 import { useApp } from '../context/AppContext';
 import { t } from '../data/i18n';
 import { SERVICE_LOCATIONS } from '../data/seedData';
@@ -94,22 +94,28 @@ export function LayoutShell({ children }: LayoutShellProps) {
   const sidebarPrimaryNav: { id: AppPage; label: string; icon: React.ElementType }[] = [
     { id: 'home', label: t(language, 'navHome'), icon: Home },
     { id: 'products', label: t(language, 'navProducts'), icon: Grid2x2 },
-    { id: 'wishlist', label: t(language, 'navWishlist'), icon: Heart },
+    { id: 'calculator', label: 'Calculator', icon: Calculator },
+    { id: 'catalogue-pdf', label: 'Catalogues', icon: BookOpen },
+    { id: 'wishlist', label: language === 'hi' ? 'सहेजे गए' : 'Saved', icon: Heart },
     { id: 'profile', label: t(language, 'navProfile'), icon: User },
   ];
 
   const sidebarCalculatorsNav: { mode: CalculatorMode; label: string; icon: React.ElementType }[] = [
-    { mode: 'wallpaper', label: 'Wallpaper Calculator', icon: Calculator },
-    { mode: 'wall-panels', label: 'Wall Panel Calculator', icon: LayoutGrid },
-    { mode: 'flooring', label: 'Flooring Calculator', icon: Ruler },
-    { mode: 'blinds', label: 'Blinds Calculator', icon: Blinds },
+    { mode: 'wallpaper', label: 'Wallpaper Rolls', icon: Calculator },
+    { mode: 'wpc-panels', label: 'WPC / PVC Panels', icon: LayoutGrid },
+    { mode: 'uv-marble', label: 'UV Marble Sheets', icon: Layers },
+    { mode: 'flooring', label: 'Flooring (Sq.ft / Box)', icon: Ruler },
+    { mode: 'blinds', label: 'Window Blinds', icon: Blinds },
   ];
 
   const sidebarToolsNav: { id: AppPage; label: string; icon: React.ElementType }[] = [
-    { id: 'quotation', label: t(language, 'toolQuotation'), icon: FileText },
-    { id: 'catalogue-pdf', label: t(language, 'toolCatalogue'), icon: BookOpen },
-    { id: 'combinations', label: t(language, 'toolCombinations'), icon: Layers },
-    { id: 'projects', label: t(language, 'toolProjects'), icon: FolderKanban },
+    ...(FEATURE_FLAGS.advancedBilling
+      ? [
+          { id: 'quotation' as AppPage, label: t(language, 'toolQuotation'), icon: FileText },
+          { id: 'combinations' as AppPage, label: t(language, 'toolCombinations'), icon: Layers },
+          { id: 'projects' as AppPage, label: t(language, 'toolProjects'), icon: FolderKanban },
+        ]
+      : []),
   ];
 
   const handleBagSubmit = (e: React.FormEvent) => {
@@ -240,43 +246,45 @@ export function LayoutShell({ children }: LayoutShellProps) {
             })}
           </nav>
 
-          <div>
-            {!sidebarCollapsed && (
-              <p className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#292929]/42">
-                {t(language, 'navTools')}
-              </p>
-            )}
-            <nav className="space-y-1">
-              {sidebarToolsNav.map((item) => {
-                const Icon = item.icon;
-                const active = currentPage === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    title={sidebarCollapsed ? item.label : undefined}
-                    aria-label={item.label}
-                    onClick={() => navigate(item.id)}
-                    className={`w-full flex items-center rounded-xl text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                      sidebarCollapsed ? 'justify-center py-2.5 px-2' : 'gap-3 px-3 py-2'
-                    } ${
-                      active
-                        ? 'bg-[#FAF8F2] text-[#292929] border border-[#E8E2D8]'
-                        : 'text-[#292929]/68 hover:text-[#292929] hover:bg-[#FAF8F2]/60 border border-transparent'
-                    }`}
-                  >
-                    <Icon
-                      className={`w-4.5 h-4.5 shrink-0 ${
-                        active ? 'text-[#C5A574]' : 'text-[#292929]/55'
+          {sidebarToolsNav.length > 0 && (
+            <div>
+              {!sidebarCollapsed && (
+                <p className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#292929]/42">
+                  {t(language, 'navTools')}
+                </p>
+              )}
+              <nav className="space-y-1">
+                {sidebarToolsNav.map((item) => {
+                  const Icon = item.icon;
+                  const active = currentPage === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      title={sidebarCollapsed ? item.label : undefined}
+                      aria-label={item.label}
+                      onClick={() => navigate(item.id)}
+                      className={`w-full flex items-center rounded-xl text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                        sidebarCollapsed ? 'justify-center py-2.5 px-2' : 'gap-3 px-3 py-2'
+                      } ${
+                        active
+                          ? 'bg-[#FAF8F2] text-[#292929] border border-[#E8E2D8]'
+                          : 'text-[#292929]/68 hover:text-[#292929] hover:bg-[#FAF8F2]/60 border border-transparent'
                       }`}
-                      strokeWidth={active ? 2.1 : 1.75}
-                    />
-                    {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
+                    >
+                      <Icon
+                        className={`w-4.5 h-4.5 shrink-0 ${
+                          active ? 'text-[#C5A574]' : 'text-[#292929]/55'
+                        }`}
+                        strokeWidth={active ? 2.1 : 1.75}
+                      />
+                      {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+          )}
 
           <div>
             {!sidebarCollapsed && (
@@ -478,23 +486,25 @@ export function LayoutShell({ children }: LayoutShellProps) {
               )}
             </button>
 
-            {/* Shopping Bag Header Icon */}
-            <button
-              type="button"
-              onClick={() => {
-                setSubmittedRef(null);
-                setIsBagOpen(true);
-              }}
-              aria-label={`Shopping bag (${bagCount} items)`}
-              className="relative min-h-[38px] min-w-[38px] sm:min-h-[40px] sm:min-w-[40px] rounded-xl bg-white border border-[#E8E2D8] flex items-center justify-center text-[#292929] hover:border-[#C5A574] transition-colors cursor-pointer"
-            >
-              <ShoppingBag className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
-              {bagCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#292929] text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
-                  {bagCount}
-                </span>
-              )}
-            </button>
+            {/* Shopping Bag Header Icon (shown when advanced billing or online payments are enabled) */}
+            {(FEATURE_FLAGS.advancedBilling || FEATURE_FLAGS.onlinePayments) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSubmittedRef(null);
+                  setIsBagOpen(true);
+                }}
+                aria-label={`Shopping bag (${bagCount} items)`}
+                className="relative min-h-[38px] min-w-[38px] sm:min-h-[40px] sm:min-w-[40px] rounded-xl bg-white border border-[#E8E2D8] flex items-center justify-center text-[#292929] hover:border-[#C5A574] transition-colors cursor-pointer"
+              >
+                <ShoppingBag className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
+                {bagCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#292929] text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
+                    {bagCount}
+                  </span>
+                )}
+              </button>
+            )}
           </div>
         </header>
 
@@ -516,15 +526,24 @@ export function LayoutShell({ children }: LayoutShellProps) {
                 onClick={() => navigate('catalogue-pdf')}
                 className="hover:text-[#292929] transition-colors cursor-pointer"
               >
-                {t(language, 'toolCatalogue')}
+                Digital Catalogues
               </button>
               <button
                 type="button"
-                onClick={() => navigate('quotation')}
+                onClick={() => navigate('calculator')}
                 className="hover:text-[#292929] transition-colors cursor-pointer"
               >
-                {t(language, 'toolQuotation')}
+                Smart Material Calculator
               </button>
+              {FEATURE_FLAGS.advancedBilling && (
+                <button
+                  type="button"
+                  onClick={() => navigate('quotation')}
+                  className="hover:text-[#292929] transition-colors cursor-pointer"
+                >
+                  {t(language, 'toolQuotation')}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => navigate('admin')}
@@ -537,13 +556,13 @@ export function LayoutShell({ children }: LayoutShellProps) {
         </footer>
       </div>
 
-      {/* Compact Fixed Mobile Bottom Navigation Bar (hidden on product-detail where product action bar takes focus) */}
+      {/* Fixed 5-Tab Mobile Bottom Navigation Bar: Home, Products, Calculator, Catalogues, Saved */}
       {currentPage !== 'product-detail' && (
         <nav
           aria-label="Mobile bottom navigation"
           className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/96 backdrop-blur-md border-t border-[#E8E2D8] pb-safe no-print"
         >
-          <div className="grid grid-cols-4 items-center h-[60px] max-w-lg mx-auto px-1">
+          <div className="grid grid-cols-5 items-center h-[62px] max-w-lg mx-auto px-0.5">
             {[
               {
                 id: 'home' as const,
@@ -560,18 +579,25 @@ export function LayoutShell({ children }: LayoutShellProps) {
                 onClick: () => navigate('products', { categoryId: 'all-products', query: '' }),
               },
               {
+                id: 'calculator' as const,
+                label: language === 'hi' ? 'कैलकुलेटर' : 'Calculator',
+                icon: Calculator,
+                active: currentPage === 'calculator',
+                onClick: () => navigate('calculator'),
+              },
+              {
+                id: 'catalogue-pdf' as const,
+                label: language === 'hi' ? 'कैटलॉग' : 'Catalogues',
+                icon: BookOpen,
+                active: currentPage === 'catalogue-pdf',
+                onClick: () => navigate('catalogue-pdf'),
+              },
+              {
                 id: 'wishlist' as const,
-                label: t(language, 'navWishlist'),
+                label: language === 'hi' ? 'सहेजे गए' : 'Saved',
                 icon: Heart,
                 active: currentPage === 'wishlist',
                 onClick: () => navigate('wishlist'),
-              },
-              {
-                id: 'profile' as const,
-                label: t(language, 'navProfile'),
-                icon: User,
-                active: currentPage === 'profile',
-                onClick: () => navigate('profile'),
               },
             ].map((tab) => {
               const Icon = tab.icon;
@@ -581,24 +607,31 @@ export function LayoutShell({ children }: LayoutShellProps) {
                   type="button"
                   onClick={tab.onClick}
                   aria-current={tab.active ? 'page' : undefined}
-                  className={`relative flex flex-col items-center justify-center min-h-[48px] gap-1 transition-colors cursor-pointer ${
+                  className={`relative flex flex-col items-center justify-center min-h-[48px] gap-1 px-0.5 transition-colors cursor-pointer ${
                     tab.active ? 'text-[#C5A574]' : 'text-[#292929]/55'
                   }`}
                 >
                   {tab.active && (
                     <span
                       aria-hidden="true"
-                      className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-[#C5A574]"
+                      className="absolute top-0 left-1/2 -translate-x-1/2 w-7 h-0.5 rounded-full bg-[#C5A574]"
                     />
                   )}
-                  <Icon
-                    className={`w-[19px] h-[19px] ${
-                      tab.id === 'wishlist' && tab.active ? 'fill-[#C5A574]' : ''
-                    }`}
-                    strokeWidth={tab.active ? 2.1 : 1.65}
-                  />
+                  <span className="relative">
+                    <Icon
+                      className={`w-[19px] h-[19px] ${
+                        tab.id === 'wishlist' && tab.active ? 'fill-[#C5A574]' : ''
+                      }`}
+                      strokeWidth={tab.active ? 2.1 : 1.65}
+                    />
+                    {tab.id === 'wishlist' && wishlistIds.length > 0 && (
+                      <span className="absolute -top-1.5 -right-2 min-w-[14px] h-[14px] px-0.5 rounded-full bg-[#C5A574] text-white text-[9px] font-bold flex items-center justify-center tabular-nums">
+                        {wishlistIds.length}
+                      </span>
+                    )}
+                  </span>
                   <span
-                    className={`text-[10px] leading-none ${
+                    className={`text-[10px] leading-none truncate max-w-full ${
                       tab.active ? 'font-semibold text-[#8C6D3F]' : 'font-medium'
                     }`}
                   >
@@ -691,27 +724,29 @@ export function LayoutShell({ children }: LayoutShellProps) {
                 )}
               </div>
 
-              <div>
-                <p className="px-2 mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#292929]/45">
-                  {t(language, 'navTools')}
-                </p>
-                <div className="space-y-1">
-                  {sidebarToolsNav.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => navigate(item.id)}
-                        className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-[#292929] hover:bg-[#FAF8F2] transition-colors"
-                      >
-                        <Icon className="w-4 h-4 text-[#C5A574]" />
-                        {item.label}
-                      </button>
-                    );
-                  })}
+              {sidebarToolsNav.length > 0 && (
+                <div>
+                  <p className="px-2 mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#292929]/45">
+                    {t(language, 'navTools')}
+                  </p>
+                  <div className="space-y-1">
+                    {sidebarToolsNav.map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => navigate(item.id)}
+                          className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-[#292929] hover:bg-[#FAF8F2] transition-colors"
+                        >
+                          <Icon className="w-4 h-4 text-[#C5A574]" />
+                          {item.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div>
                 <p className="px-2 mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#292929]/45">
@@ -953,7 +988,7 @@ export function LayoutShell({ children }: LayoutShellProps) {
               )}
             </div>
 
-            {bagDetails.length > 0 && !submittedRef && (
+            {FEATURE_FLAGS.advancedBilling && bagDetails.length > 0 && !submittedRef && (
               <div className="p-4 border-t border-[#EDE6DB] bg-[#FAF8F2]">
                 <button
                   type="button"

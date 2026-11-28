@@ -15,6 +15,7 @@ import {
 import {
   AvailabilityStatus,
   Category,
+  PriceUnit,
   Product,
   ProductDraftRecord,
   ProductPrivateDetail,
@@ -27,7 +28,7 @@ import {
   saveProductDraftInFirestore,
 } from '../../firebase/catalogueImportService';
 import { extractFriendlyErrorMessage } from '../../firebase/errorHandler';
-import { formatCurrency } from '../../utils/materialCalculator';
+import { estimateCoverageFromDimensions, formatCurrency } from '../../utils/materialCalculator';
 
 interface DraftReviewTableProps {
   mode: 'drafts' | 'published';
@@ -66,6 +67,7 @@ export function DraftReviewTable({
   const [editName, setEditName] = useState('');
   const [editPrice, setEditPrice] = useState('');
   const [editDimensions, setEditDimensions] = useState('');
+  const [editUnit, setEditUnit] = useState<PriceUnit>('per roll');
   const [editImage, setEditImage] = useState('');
   const [bulkStock, setBulkStock] = useState<AvailabilityStatus>('In Stock');
   const [bulkCat, setBulkCat] = useState('');
@@ -120,6 +122,7 @@ export function DraftReviewTable({
     setEditName(d.name);
     setEditPrice(d.sellingPrice ? String(d.sellingPrice) : '');
     setEditDimensions(d.dimensions || '');
+    setEditUnit(d.unit || 'per roll');
     setEditImage(d.mainImage || '');
   };
 
@@ -133,12 +136,22 @@ export function DraftReviewTable({
       if (!editImage.trim()) flags.push('Missing Image URL');
       if (!editDimensions.trim()) flags.push('Missing Dimensions');
 
+      const derivedCoverage =
+        editUnit === 'per sqft'
+          ? 1
+          : estimateCoverageFromDimensions(
+              editDimensions.trim(),
+              draft.coverageSqFt && draft.coverageSqFt > 0 ? draft.coverageSqFt : 57
+            );
+
       const updated: ProductDraftRecord = {
         ...draft,
         code: editCode.trim().toUpperCase(),
         name: editName.trim() || draft.name,
         sellingPrice: priceNum,
         dimensions: editDimensions.trim() || undefined,
+        unit: editUnit,
+        coverageSqFt: derivedCoverage,
         mainImage: editImage.trim() || undefined,
         validationFlags: flags,
       };
@@ -470,6 +483,25 @@ export function DraftReviewTable({
                                     onChange={(e) => setEditName(e.target.value)}
                                     className="h-7 px-2 rounded border border-[#C5A574] text-xs w-44"
                                   />
+                                  <div className="flex gap-1">
+                                    <input
+                                      type="text"
+                                      value={editDimensions}
+                                      onChange={(e) => setEditDimensions(e.target.value)}
+                                      placeholder="Dimensions (e.g. 6 in × 10 ft)"
+                                      className="h-7 px-2 rounded border border-[#E8E2D8] text-[11px] w-28"
+                                    />
+                                    <select
+                                      value={editUnit}
+                                      onChange={(e) => setEditUnit(e.target.value as PriceUnit)}
+                                      className="h-7 px-1 rounded border border-[#E8E2D8] text-[10px] bg-white"
+                                    >
+                                      <option value="per roll">roll</option>
+                                      <option value="per panel">panel</option>
+                                      <option value="per sqft">sqft</option>
+                                      <option value="per piece">piece</option>
+                                    </select>
+                                  </div>
                                   <input
                                     type="text"
                                     value={editImage}

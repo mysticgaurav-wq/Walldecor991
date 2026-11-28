@@ -866,8 +866,8 @@ service cloud.firestore {
     // =========================================================================
     match /products/{productId} {
       allow get: if isValidId(productId) && (
-        (existing().published == true && existing().archived == false) ||
-        isAdminOrStaff()
+        isAdminOrStaff() ||
+        (resource != null && existing().published == true && existing().archived == false)
       );
       allow list: if (resource.data.published == true && resource.data.archived == false) ||
         isAdminOrStaff();
@@ -1015,7 +1015,10 @@ service cloud.firestore {
     }
 
     match /catalogues/{catalogueId} {
-      allow get: if isValidId(catalogueId) && (existing().published == true || isAdminOrStaff());
+      allow get: if isValidId(catalogueId) && (
+        isAdminOrStaff() ||
+        (resource != null && existing().published == true)
+      );
       allow list: if resource.data.published == true || isAdminOrStaff();
       allow create: if isValidId(catalogueId) &&
         isSuperAdmin() &&
@@ -1040,7 +1043,10 @@ service cloud.firestore {
     }
 
     match /banners/{bannerId} {
-      allow get: if isValidId(bannerId) && (existing().active == true || isSuperAdmin());
+      allow get: if isValidId(bannerId) && (
+        isSuperAdmin() ||
+        (resource != null && existing().active == true)
+      );
       allow list: if resource.data.active == true || isSuperAdmin();
       allow create: if isValidId(bannerId) &&
         isSuperAdmin() &&
@@ -1065,8 +1071,8 @@ service cloud.firestore {
     // =========================================================================
     match /projects/{projectId} {
       allow get: if isValidId(projectId) && (
-        (isSignedIn() && existing().userId == request.auth.uid) ||
-        isAdminOrStaff()
+        isAdminOrStaff() ||
+        (isSignedIn() && resource != null && existing().userId == request.auth.uid)
       );
       allow list: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdminOrStaff();
       allow create: if isValidId(projectId) &&
@@ -1101,8 +1107,8 @@ service cloud.firestore {
 
     match /quotations/{quotationId} {
       allow get: if isValidId(quotationId) && (
-        (isSignedIn() && existing().userId == request.auth.uid) ||
-        isAdminOrStaff()
+        isAdminOrStaff() ||
+        (isSignedIn() && resource != null && existing().userId == request.auth.uid)
       );
       allow list: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdminOrStaff();
       allow create: if isValidId(quotationId) &&
@@ -1143,8 +1149,8 @@ service cloud.firestore {
 
     match /orders/{orderId} {
       allow get: if isValidId(orderId) && (
-        (isSignedIn() && existing().userId == request.auth.uid) ||
-        isAdminOrStaff()
+        isAdminOrStaff() ||
+        (isSignedIn() && resource != null && existing().userId == request.auth.uid)
       );
       allow list: if (isSignedIn() && (
         resource.data.userId == request.auth.uid ||
@@ -1183,8 +1189,8 @@ service cloud.firestore {
 
     match /enquiries/{enquiryId} {
       allow get: if isValidId(enquiryId) && (
-        (isSignedIn() && existing().userId == request.auth.uid) ||
-        isAdminOrStaff()
+        isAdminOrStaff() ||
+        (isSignedIn() && resource != null && existing().userId == request.auth.uid)
       );
       allow list: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdminOrStaff();
       allow create: if isValidId(enquiryId) &&

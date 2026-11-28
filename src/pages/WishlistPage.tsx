@@ -1,14 +1,19 @@
 import React, { useMemo } from 'react';
-import { FileText, Heart, ShoppingBag } from 'lucide-react';
+import { FileText, Heart, MessageCircle, ShoppingBag } from 'lucide-react';
+import { FEATURE_FLAGS } from '../config/featureFlags';
 import { useApp } from '../context/AppContext';
 import { t } from '../data/i18n';
+import { buildWhatsAppEnquiryUrl, formatCurrency } from '../utils/materialCalculator';
 import { ProductCard } from '../components/ProductCard';
 
 export function WishlistPage() {
   const {
+    authUser,
     language,
     products,
     wishlistIds,
+    settings,
+    selectedLocation,
     navigate,
     setDraftQuoteItems,
     addToCart,
@@ -42,15 +47,27 @@ export function WishlistPage() {
     showToast(`Added ${savedProducts.length} saved items to Shopping Bag`);
   };
 
+  const whatsappUrl = useMemo(() => {
+    const itemsList = savedProducts
+      .map(
+        (p, i) =>
+          `${i + 1}. ${p.code} — ${p.name} (${formatCurrency(p.price, settings.currencySymbol)} ${p.unit})`
+      )
+      .join('\n');
+    const msg = `Hello WALLDECOR99 (${selectedLocation}),\nI have shortlisted the following saved products and would like pricing & sample availability:\n${itemsList}`;
+    return buildWhatsAppEnquiryUrl(settings.whatsappNumber, msg);
+  }, [savedProducts, selectedLocation, settings.currencySymbol, settings.whatsappNumber]);
+
   return (
     <div className="space-y-6">
       <div className="bg-white rounded-3xl p-5 sm:p-6 border border-[#E8E2D8] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-semibold text-[#292929]">
-            {t(language, 'navWishlist')}
+            {language === 'hi' ? 'सहेजे गए उत्पाद' : 'Saved Products'}
           </h1>
           <p className="text-xs sm:text-sm text-[#292929]/60 mt-1 tabular-nums">
-            {savedProducts.length} curated materials saved locally in this browser
+            {savedProducts.length} curated material{savedProducts.length === 1 ? '' : 's'}{' '}
+            {authUser ? 'synced to your cloud account' : 'saved locally in this browser'}
           </p>
         </div>
 
@@ -59,19 +76,30 @@ export function WishlistPage() {
             <button
               type="button"
               onClick={handleMoveAllToBag}
-              className="h-10 px-4 rounded-xl bg-[#FAF8F2] hover:bg-[#EDE6DB] text-xs font-semibold text-[#292929] inline-flex items-center gap-2 transition-colors cursor-pointer"
+              className="h-10 px-4 rounded-xl bg-[#FAF8F2] border border-[#E8E2D8] hover:border-[#C5A574] text-xs font-semibold text-[#292929] inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
               <ShoppingBag className="w-4 h-4 text-[#8C6D3F]" />
               Add All to Bag
             </button>
-            <button
-              type="button"
-              onClick={handleQuoteAll}
-              className="h-10 px-4 rounded-xl bg-[#292929] hover:bg-[#3D3D3D] text-xs font-semibold text-white inline-flex items-center gap-2 transition-colors cursor-pointer"
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="h-10 px-4 rounded-xl bg-[#C5A574] hover:bg-[#B49360] text-xs font-semibold text-[#292929] inline-flex items-center gap-2 transition-colors"
             >
-              <FileText className="w-4 h-4 text-[#C5A574]" />
-              Build Quotation ({savedProducts.length})
-            </button>
+              <MessageCircle className="w-4 h-4" />
+              WhatsApp Enquiry ({savedProducts.length})
+            </a>
+            {FEATURE_FLAGS.advancedBilling && (
+              <button
+                type="button"
+                onClick={handleQuoteAll}
+                className="h-10 px-4 rounded-xl bg-[#292929] hover:bg-[#3D3D3D] text-xs font-semibold text-white inline-flex items-center gap-2 transition-colors cursor-pointer"
+              >
+                <FileText className="w-4 h-4 text-[#C5A574]" />
+                Build Quotation ({savedProducts.length})
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -82,11 +110,11 @@ export function WishlistPage() {
             <Heart className="w-6 h-6 text-[#8C6D3F]" />
           </div>
           <h2 className="font-display text-lg font-semibold text-[#292929]">
-            Your Wishlist is Empty
+            No Saved Products Yet
           </h2>
           <p className="text-sm text-[#292929]/60 max-w-md mx-auto">
             Tap the heart icon on any wallpaper, fluted panel, flooring, or marble sheet to save it
-            here for easy room comparisons and quotations.
+            here for quick comparison, calculation, and WhatsApp enquiry.
           </p>
           <button
             type="button"

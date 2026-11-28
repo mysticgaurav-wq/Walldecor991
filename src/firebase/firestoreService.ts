@@ -366,11 +366,14 @@ export async function fetchPublishedProductsPage(options: {
       const fallbackConstraints: QueryConstraint[] = [
         where('published', '==', true),
         where('archived', '==', false),
-        limit(pageSize + 1),
       ];
       if (options.categoryId && options.categoryId !== 'all-products') {
-        fallbackConstraints.splice(2, 0, where('categoryId', '==', options.categoryId));
+        fallbackConstraints.push(where('categoryId', '==', options.categoryId));
       }
+      if (options.cursor) {
+        fallbackConstraints.push(startAfter(options.cursor));
+      }
+      fallbackConstraints.push(limit(pageSize + 1));
       const snap = await getDocs(query(collection(db, 'products'), ...fallbackConstraints));
       const docs = snap.docs;
       const hasMore = docs.length > pageSize;
@@ -383,6 +386,27 @@ export async function fetchPublishedProductsPage(options: {
     } catch (innerError) {
       handleFirestoreError(innerError, OperationType.LIST, 'products');
     }
+  }
+}
+
+export async function fetchPublishedProductsByCategory(
+  categoryId: string,
+  maxCount = 50
+): Promise<Product[]> {
+  if (!categoryId || categoryId === 'all-products') return [];
+  const safeLimit = Math.min(maxCount, 50);
+  try {
+    const q = query(
+      collection(db, 'products'),
+      where('published', '==', true),
+      where('archived', '==', false),
+      where('categoryId', '==', categoryId),
+      limit(safeLimit)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => docToProduct(d.id, d.data() as Record<string, unknown>));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'products');
   }
 }
 
@@ -1000,11 +1024,15 @@ export async function setUserWishlistItem(uid: string, productId: string, saved:
   const ref = doc(db, 'users', uid, 'wishlist', productId);
   try {
     if (saved) {
-      await setDoc(ref, {
-        productId,
-        userId: uid,
-        createdAt: serverTimestamp(),
-      });
+      // Firestore rules enforce allow update: if false on wishlist items; skip if already exists
+      const existing = await getDoc(ref);
+      if (!existing.exists()) {
+        await setDoc(ref, {
+          productId,
+          userId: uid,
+          createdAt: serverTimestamp(),
+        });
+      }
     } else {
       await deleteDoc(ref);
     }
@@ -1122,12 +1150,26 @@ export async function saveProjectInFirestore(uid: string, project: SavedProject)
   if (safePhoto) payload.roomPhotoUrl = safePhoto;
 
   const userPath = `users/${uid}/projects/${id}`;
+  const userProjRef = doc(db, 'users', uid, 'projects', id);
+  const rootProjRef = doc(db, 'projects', id);
+  const updatePayload = { ...payload };
+  delete updatePayload.createdAt;
   try {
-    await setDoc(doc(db, 'users', uid, 'projects', id), payload);
+    const existingUserProj = await getDoc(userProjRef);
+    if (existingUserProj.exists()) {
+      await updateDoc(userProjRef, updatePayload);
+    } else {
+      await setDoc(userProjRef, payload);
+    }
     // Mirror into top-level projects collection for customer/admin reporting
-    await setDoc(doc(db, 'projects', id), payload);
+    const existingRootProj = await getDoc(rootProjRef);
+    if (existingRootProj.exists()) {
+      await updateDoc(rootProjRef, updatePayload);
+    } else {
+      await setDoc(rootProjRef, payload);
+    }
   } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, userPath);
+    handleFirestoreError(error, OperationType.WRITE, userPath);
   }
 }
 
@@ -1510,3 +1552,100 @@ export async function revokeSuperAdminRole(uid: string, email: string, actor: Au
     handleFirestoreError(error, OperationType.DELETE, `admins/${uid}`);
   }
 }
+
+export interface BulkUpsertProductsResult {
+  createdCount: number;
+  updatedCount: number;
+  savedProducts: Product[];
+}
+
+/**
+ * Bulk-creates or bulk-updates mapped products in Firestore using chunked writeBatch commits.
+ * Checks doc existence before choosing set() vs update() so Firestore security rules
+ * (strict create vs update affectedKeys allowlists) are honored on every document.
+ */
+export async function bulkUpsertProductsInFirestore(
+  items: Array<Omit<Product, 'createdAt' | 'updatedAt'> & { id: string }>,
+  actor: AuditActor,
+  options?: {
+    catalogueDoc?: CatalogueDocument;
+    onProgress?: (completed: number, total: number) => void;
+  }
+): Promise<BulkUpsertProductsResult> {
+  if (items.length === 0) {
+    return { createdCount: 0, updatedCount: 0, savedProducts: [] };
+  }
+
+  let createdCount = 0;
+  let updatedCount = 0;
+  const savedProducts: Product[] = [];
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const CHUNK_SIZE = 20;
+
+  for (let start = 0; start < items.length; start += CHUNK_SIZE) {
+    const slice = items.slice(start, start + CHUNK_SIZE);
+    const batch = writeBatch(db);
+
+    for (const item of slice) {
+      const path = `products/${item.id}`;
+      const ref = doc(db, 'products', item.id);
+      let exists = false;
+      try {
+        const snap = await getDoc(ref);
+        exists = snap.exists();
+      } catch (error) {
+        handleFirestoreError(error, OperationType.GET, path);
+      }
+
+      if (exists) {
+        const updatePayload = buildFirestoreProductPayload(item, false);
+        delete updatePayload.id;
+        delete updatePayload.createdAt;
+        delete updatePayload.isDemoData;
+        batch.update(ref, updatePayload);
+        updatedCount += 1;
+      } else {
+        const createPayload = buildFirestoreProductPayload(item, true);
+        batch.set(ref, createPayload);
+        createdCount += 1;
+      }
+
+      savedProducts.push({
+        ...item,
+        createdAt: todayIso,
+        updatedAt: todayIso,
+      });
+    }
+
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(
+        error,
+        OperationType.WRITE,
+        `products/bulk-batch-${Math.floor(start / CHUNK_SIZE) + 1}`
+      );
+    }
+
+    options?.onProgress?.(Math.min(start + slice.length, items.length), items.length);
+  }
+
+  if (options?.catalogueDoc && actor.role === 'super_admin') {
+    await saveCatalogueDocInFirestore(options.catalogueDoc, actor);
+  }
+
+  await appendAuditLog(
+    actor,
+    'products.bulk_pdf_upsert',
+    'products',
+    options?.catalogueDoc?.id || 'pdf-bulk-import',
+    `Bulk PDF import synced ${savedProducts.length} product(s) (${createdCount} created, ${updatedCount} updated).`
+  );
+
+  return {
+    createdCount,
+    updatedCount,
+    savedProducts,
+  };
+}
+

@@ -32,13 +32,13 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   Trash2,
   Upload,
   UserCog,
   Users,
   X,
 } from 'lucide-react';
+import { FEATURE_FLAGS } from '../config/featureFlags';
 import { useApp } from '../context/AppContext';
 import { ASSETS } from '../data/assets';
 import { FIREBASE_META } from '../firebase/config';
@@ -135,6 +135,7 @@ export function AdminDashboardPage() {
     settings,
     archiveProduct,
     deleteProduct,
+    upsertProductInState,
     updateProduct,
     bulkAddProducts,
     bulkAdjustPrices,
@@ -168,7 +169,15 @@ export function AdminDashboardPage() {
   const hasAdminAccess = Boolean(authUser && authUser.emailVerified && (isSuperAdmin || isStaff));
 
   const visibleNav = useMemo(
-    () => ADMIN_NAV.filter((item) => isSuperAdmin || !item.superAdminOnly),
+    () =>
+      ADMIN_NAV.filter((item) => {
+        if (!isSuperAdmin && item.superAdminOnly) return false;
+        if (item.id === 'suppliers' && !FEATURE_FLAGS.inventoryAndProcurement) return false;
+        if (item.id === 'customers' && !FEATURE_FLAGS.crm) return false;
+        if (item.id === 'quotations' && !FEATURE_FLAGS.advancedBilling) return false;
+        if (item.id === 'orders' && !FEATURE_FLAGS.onlinePayments) return false;
+        return true;
+      }),
     [isSuperAdmin]
   );
 
@@ -610,7 +619,8 @@ export function AdminDashboardPage() {
               onImportErrorsChange={setImportErrors}
               onPriceHistoryChange={setPriceHistory}
               onPrivateDetailsChange={setPrivateDetailsMap}
-              onProductPublished={() => {
+              onProductPublished={(prod) => {
+                upsertProductInState(prod);
                 void refreshAdminOps();
                 void loadCatalogueModuleData();
               }}

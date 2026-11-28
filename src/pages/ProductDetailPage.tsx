@@ -13,6 +13,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { FEATURE_FLAGS } from '../config/featureFlags';
 import { useApp } from '../context/AppContext';
 import { t } from '../data/i18n';
 import { buildWhatsAppEnquiryUrl, formatCurrency } from '../utils/materialCalculator';
@@ -326,23 +327,14 @@ export function ProductDetailPage() {
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => openProductInCalculator(product.id)}
-              className="w-full h-10 px-3 rounded-xl bg-[#FAF8F2] border border-[#E8E2D8] hover:border-[#C5A574] text-[#292929] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <Calculator className="w-3.5 h-3.5 text-[#8C6D3F] shrink-0" />
-              <span className="truncate">{t(language, 'calculateReq')}</span>
-            </button>
-
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => addProductToQuotationDraft(product, 1, selectedColor)}
-                className="h-10 px-3 rounded-xl border border-[#E8E2D8] hover:border-[#292929] text-[#292929] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                onClick={() => openProductInCalculator(product.id)}
+                className="h-10 px-3 rounded-xl bg-[#FAF8F2] border border-[#E8E2D8] hover:border-[#C5A574] text-[#292929] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
-                <FileText className="w-3.5 h-3.5 text-[#8C6D3F] shrink-0" />
-                <span className="truncate">Request Quotation</span>
+                <Calculator className="w-3.5 h-3.5 text-[#8C6D3F] shrink-0" />
+                <span className="truncate">{t(language, 'calculateReq')}</span>
               </button>
 
               <button
@@ -354,6 +346,17 @@ export function ProductDetailPage() {
                 <span className="truncate">WhatsApp Enquiry</span>
               </button>
             </div>
+
+            {FEATURE_FLAGS.advancedBilling && (
+              <button
+                type="button"
+                onClick={() => addProductToQuotationDraft(product, 1, selectedColor)}
+                className="w-full h-10 px-3 rounded-xl border border-[#E8E2D8] hover:border-[#292929] text-[#292929] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5 text-[#8C6D3F] shrink-0" />
+                <span className="truncate">Request Quotation</span>
+              </button>
+            )}
           </div>
 
           {/* Transparent Integration Status Note */}
@@ -495,19 +498,19 @@ export function ProductDetailPage() {
           </button>
           <button
             type="button"
-            onClick={() => setWhatsappPreviewOpen(true)}
-            aria-label="WhatsApp Enquiry"
+            onClick={() => openProductInCalculator(product.id)}
+            aria-label="Material Calculator"
             className="w-11 h-11 rounded-xl bg-[#FAF8F2] border border-[#E8E2D8] flex items-center justify-center text-[#8C6D3F] shrink-0 cursor-pointer"
           >
-            <MessageCircle className="w-4.5 h-4.5" />
+            <Calculator className="w-4.5 h-4.5" />
           </button>
           <button
             type="button"
-            onClick={() => addProductToQuotationDraft(product, 1, selectedColor)}
+            onClick={() => setWhatsappPreviewOpen(true)}
             className="flex-1 h-11 rounded-xl bg-[#C5A574] text-[#292929] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap px-2"
           >
-            <FileText className="w-3.5 h-3.5 shrink-0" />
-            Quote
+            <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+            WhatsApp
           </button>
           <button
             type="button"

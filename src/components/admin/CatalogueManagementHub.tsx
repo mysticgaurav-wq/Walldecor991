@@ -42,6 +42,7 @@ import {
   ProductPrivateDetail,
   SupplierRecord,
 } from '../../types';
+import { FEATURE_FLAGS } from '../../config/featureFlags';
 import { AuditActor } from '../../firebase/firestoreService';
 import {
   CatalogueDashboardStats,
@@ -99,7 +100,7 @@ interface CatalogueManagementHubProps {
 const SUB_TABS: Array<{ id: CatalogueSubTab; label: string; icon: React.ElementType; superAdminOnly?: boolean }> = [
   { id: 'all-catalogues', label: 'All Catalogues', icon: BookOpen },
   { id: 'upload-catalogue', label: 'Upload New Catalogue', icon: Upload },
-  { id: 'pdf-import', label: 'PDF Import', icon: FileText },
+  { id: 'pdf-import', label: 'AI PDF Parser', icon: FileText },
   { id: 'excel-csv', label: 'Excel & CSV Import', icon: FileSpreadsheet },
   { id: 'bulk-images', label: 'Bulk Images', icon: ImagePlus },
   { id: 'zip-import', label: 'ZIP Import', icon: Archive },
@@ -230,7 +231,12 @@ export function CatalogueManagementHub({
   const duplicateGroups = useMemo(() => detectDuplicateProducts(products, drafts), [products, drafts]);
 
   const visibleTabs = useMemo(
-    () => SUB_TABS.filter((tab) => isSuperAdmin || !tab.superAdminOnly),
+    () =>
+      SUB_TABS.filter((tab) => {
+        if (!isSuperAdmin && tab.superAdminOnly) return false;
+        if (tab.id === 'suppliers' && !FEATURE_FLAGS.inventoryAndProcurement) return false;
+        return true;
+      }),
     [isSuperAdmin]
   );
 
@@ -815,9 +821,18 @@ export function CatalogueManagementHub({
         <PdfExtractionWorkspace
           catalogues={catalogues}
           categories={categories}
+          existingProducts={products}
           actor={actor}
           isSuperAdmin={isSuperAdmin}
           onDraftSaved={(draft) => onDraftsChange([draft, ...drafts])}
+          onBatchSyncComplete={({ publishedProducts, savedDrafts, importJob }) => {
+            if (importJob) onImportJobsChange([importJob, ...importJobs]);
+            if (savedDrafts.length > 0) onDraftsChange([...savedDrafts, ...drafts]);
+            if (publishedProducts.length > 0) {
+              publishedProducts.forEach((p) => onProductPublished(p));
+              onRefreshProducts();
+            }
+          }}
           onToast={onToast}
         />
       )}

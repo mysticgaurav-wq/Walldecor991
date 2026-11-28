@@ -15,6 +15,7 @@ import {
   SEED_SUBCATEGORIES,
 } from '../data/seedData';
 import { ASSETS } from '../data/assets';
+import { FERROLI_CATALOGUE_DOC } from '../data/ferroliWallpapers';
 import { Banner, CatalogueDocument, MigrationResult } from '../types';
 
 export const SEED_BANNERS: Banner[] = [
@@ -54,6 +55,7 @@ export const SEED_BANNERS: Banner[] = [
 ];
 
 export const SEED_CATALOGUES: CatalogueDocument[] = [
+  FERROLI_CATALOGUE_DOC,
   {
     id: 'catdoc-wallpaper-2026',
     title: 'Atelier Milano — Silk & Botanical Wallcoverings 2026',
@@ -61,6 +63,7 @@ export const SEED_CATALOGUES: CatalogueDocument[] = [
     collectionName: 'Ivory Heritage 2026',
     coverImage: ASSETS.studio.wallpaper,
     pageCount: 48,
+    status: 'active',
     published: true,
     isDemoData: true,
   },
@@ -71,6 +74,7 @@ export const SEED_CATALOGUES: CatalogueDocument[] = [
     collectionName: 'Nordic Warmth',
     coverImage: ASSETS.studio.marblePanel,
     pageCount: 36,
+    status: 'active',
     published: true,
     isDemoData: true,
   },
@@ -81,22 +85,61 @@ export const SEED_CATALOGUES: CatalogueDocument[] = [
     collectionName: 'Botanical Retreat',
     coverImage: ASSETS.studio.greenBalcony,
     pageCount: 28,
+    status: 'active',
     published: true,
     isDemoData: true,
   },
 ];
+
+export function buildCatalogueMigrationPayload(
+  catDoc: CatalogueDocument
+): Record<string, unknown> {
+  const validStatus: 'draft' | 'active' | 'archived' =
+    catDoc.status === 'draft' || catDoc.status === 'active' || catDoc.status === 'archived'
+      ? catDoc.status
+      : catDoc.published
+        ? 'active'
+        : 'draft';
+
+  return {
+    id: catDoc.id,
+    title: catDoc.title,
+    categoryId: catDoc.categoryId || '',
+    brand: catDoc.brand || '',
+    collectionName: catDoc.collectionName || '',
+    coverImage: catDoc.coverImage || '',
+    pdfUrl: catDoc.pdfUrl || '',
+    pageCount: catDoc.pageCount || 24,
+    productCount: catDoc.productCount || 0,
+    status: validStatus,
+    published: Boolean(catDoc.published),
+    isDemoData: catDoc.isDemoData ?? true,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+}
 
 async function writeIfMissing(
   collectionName: string,
   docId: string,
   payload: Record<string, unknown>
 ): Promise<'seeded' | 'skipped'> {
+  const path = `${collectionName}/${docId}`;
   const ref = doc(db, collectionName, docId);
-  const snap = await getDoc(ref);
+  let snap;
+  try {
+    snap = await getDoc(ref);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
   if (snap.exists()) {
     return 'skipped';
   }
-  await setDoc(ref, payload);
+  try {
+    await setDoc(ref, payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
   return 'seeded';
 }
 
@@ -191,7 +234,7 @@ export async function migrateSampleCatalogueToFirestore(
           ...prod,
           published: true,
           archived: false,
-          isDemoData: true,
+          isDemoData: prod.isDemoData ?? true,
         },
         true
       );
@@ -220,18 +263,11 @@ export async function migrateSampleCatalogueToFirestore(
     }
 
     for (const catDoc of SEED_CATALOGUES) {
-      const res = await writeIfMissing('catalogues', catDoc.id, {
-        id: catDoc.id,
-        title: catDoc.title,
-        categoryId: catDoc.categoryId || '',
-        collectionName: catDoc.collectionName || '',
-        coverImage: catDoc.coverImage || '',
-        pageCount: catDoc.pageCount || 24,
-        published: catDoc.published,
-        isDemoData: true,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      const res = await writeIfMissing(
+        'catalogues',
+        catDoc.id,
+        buildCatalogueMigrationPayload(catDoc)
+      );
       if (res === 'seeded') cataloguesSeeded++;
       else skippedExisting++;
     }
@@ -271,6 +307,9 @@ export async function migrateSampleCatalogueToFirestore(
       completedAt: new Date().toISOString(),
     };
   } catch (error) {
+    if (error instanceof Error && error.message.startsWith('Firestore Error:')) {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.WRITE, 'migration');
   }
 }

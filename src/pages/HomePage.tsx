@@ -8,6 +8,7 @@ import {
   MessageCircle,
   PhoneCall,
 } from 'lucide-react';
+import { FEATURE_FLAGS } from '../config/featureFlags';
 import { useApp } from '../context/AppContext';
 import { ASSETS } from '../data/assets';
 import { t } from '../data/i18n';
@@ -108,60 +109,71 @@ export function HomePage() {
     () => [
       {
         id: 'tool-calc-wallpaper',
-        title: 'Wallpaper Calculator',
-        desc: 'Estimate exact rolls with pattern repeat & wastage',
+        title: 'Wallpaper Rolls Calculator',
+        desc: 'Exact strips, pattern repeat, trimming & roll count',
         image: ASSETS.categories.wallpaper,
         onClick: () => openCalculatorMode('wallpaper'),
       },
       {
         id: 'tool-calc-panel',
-        title: 'Wall Panel Calculator',
-        desc: 'Compute fluted WPC louvers & UV marble sheet count',
+        title: 'WPC & PVC Panel Calculator',
+        desc: '6"×10\' WPC & 10"×10\' PVC columns, cuts & offcuts',
         image: ASSETS.categories.wallPanels,
-        onClick: () => openCalculatorMode('wall-panels'),
+        onClick: () => openCalculatorMode('wpc-panels'),
+      },
+      {
+        id: 'tool-calc-uv',
+        title: 'UV Marble Sheet Calculator',
+        desc: '4\'×8\' and 4\'×10\' marble sheets with seam allowance',
+        image: ASSETS.categories.uvMarble,
+        onClick: () => openCalculatorMode('uv-marble'),
       },
       {
         id: 'tool-calc-flooring',
         title: 'Flooring Calculator',
-        desc: 'Calculate SPC herringbone boxes & installation budget',
+        desc: 'Calculate SPC / wooden flooring by sq.ft or boxes',
         image: ASSETS.categories.flooring,
         onClick: () => openCalculatorMode('flooring'),
       },
       {
         id: 'tool-calc-blinds',
-        title: 'Blinds Calculator',
-        desc: 'Size window blinds by width, drop & drive type',
+        title: 'Window Blinds Calculator',
+        desc: 'Multi-window sizing with minimum billing sq.ft',
         image: ASSETS.categories.blinds,
         onClick: () => openCalculatorMode('blinds'),
       },
       {
-        id: 'tool-quotation',
-        title: t(language, 'toolQuotation'),
-        desc: 'Itemized GST estimates with WhatsApp & print export',
-        image: ASSETS.tools.quotation,
-        onClick: () => navigate('quotation'),
-      },
-      {
         id: 'tool-catalogue',
         title: t(language, 'toolCatalogue'),
-        desc: 'Browse & download printable lookbooks by category',
+        desc: 'Browse & download printable digital lookbooks',
         image: ASSETS.tools.catalogue,
         onClick: () => navigate('catalogue-pdf'),
       },
-      {
-        id: 'tool-combinations',
-        title: t(language, 'toolCombinations'),
-        desc: 'Architect-matched surface palettes for complete rooms',
-        image: ASSETS.categories.interiorCombos,
-        onClick: () => navigate('combinations'),
-      },
-      {
-        id: 'tool-projects',
-        title: t(language, 'toolProjects'),
-        desc: 'Saved room measurements, quotes & material lists',
-        image: ASSETS.tools.projects,
-        onClick: () => navigate('projects'),
-      },
+      ...(FEATURE_FLAGS.advancedBilling
+        ? [
+            {
+              id: 'tool-quotation',
+              title: t(language, 'toolQuotation'),
+              desc: 'Itemized GST estimates with WhatsApp & print export',
+              image: ASSETS.tools.quotation,
+              onClick: () => navigate('quotation'),
+            },
+            {
+              id: 'tool-combinations',
+              title: t(language, 'toolCombinations'),
+              desc: 'Architect-matched surface palettes for complete rooms',
+              image: ASSETS.categories.interiorCombos,
+              onClick: () => navigate('combinations'),
+            },
+            {
+              id: 'tool-projects',
+              title: t(language, 'toolProjects'),
+              desc: 'Saved room measurements, quotes & material lists',
+              image: ASSETS.tools.projects,
+              onClick: () => navigate('projects'),
+            },
+          ]
+        : []),
     ],
     [language, navigate, openCalculatorMode]
   );
@@ -227,10 +239,10 @@ export function HomePage() {
               </button>
               <button
                 type="button"
-                onClick={() => navigate('combinations')}
+                onClick={() => navigate('calculator')}
                 className="hidden sm:inline-flex items-center px-4 h-10 rounded-full bg-white/16 hover:bg-white/26 backdrop-blur-xs text-white font-medium text-xs sm:text-sm transition-colors whitespace-nowrap cursor-pointer"
               >
-                {t(language, 'toolCombinations')}
+                Material Calculator
               </button>
             </div>
           </div>

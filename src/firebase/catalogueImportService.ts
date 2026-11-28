@@ -47,6 +47,7 @@ import {
   formatSkuCode,
   getSkuPrefixForCategory,
 } from '../utils/catalogueImportEngine';
+import { estimateCoverageFromDimensions } from '../utils/materialCalculator';
 
 function toIsoDate(val: unknown): string {
   if (typeof val === 'string' && val.length >= 10) return val.slice(0, 10);
@@ -487,7 +488,21 @@ export async function publishDraftToProductInFirestore(
     price: draft.sellingPrice,
     mrp: draft.mrp && draft.mrp >= draft.sellingPrice ? draft.mrp : Math.round(draft.sellingPrice * 1.15),
     unit: draft.unit || 'per roll',
-    coverageSqFt: draft.coverageSqFt && draft.coverageSqFt > 0 ? draft.coverageSqFt : 57,
+    coverageSqFt:
+      draft.coverageSqFt && draft.coverageSqFt > 0
+        ? draft.coverageSqFt
+        : draft.unit === 'per sqft'
+          ? 1
+          : estimateCoverageFromDimensions(
+              draft.dimensions,
+              draft.categoryId === 'uv-marble-sheets'
+                ? 32
+                : draft.categoryId === 'wall-panels'
+                  ? 5
+                  : draft.categoryId === 'green-walls'
+                    ? 2.78
+                    : 57
+            ),
     dimensions: draft.dimensions || 'Standard',
     finish: draft.texture || 'Matte',
     availability: draft.availability || 'In Stock',
@@ -501,7 +516,12 @@ export async function publishDraftToProductInFirestore(
     description: draft.description || `${draft.name} curated for WALLDECOR99 interiors.`,
     installationInfo: 'Professional surface preparation and installation recommended.',
     mainImage: draft.mainImage,
-    images: draft.mainImage ? [draft.mainImage] : [],
+    images: [
+      ...(draft.mainImage ? [draft.mainImage] : []),
+      ...(draft.mediaGallery?.lifestyle && draft.mediaGallery.lifestyle !== draft.mainImage
+        ? [draft.mediaGallery.lifestyle]
+        : []),
+    ],
     thumbnailImage: draft.mediaGallery?.thumbnail || draft.mainImage,
     visualizerTextureImage: draft.mediaGallery?.textureApprovedForVisualizer ? draft.mediaGallery?.texture : undefined,
     mediaGallery: draft.mediaGallery,

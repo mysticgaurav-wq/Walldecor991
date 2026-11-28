@@ -148,7 +148,22 @@ export interface MaterialStyleItem {
   image: string;
 }
 
-export type CalculatorMode = 'wallpaper' | 'wall-panels' | 'flooring' | 'blinds';
+export type CalculatorMode =
+  | 'wallpaper'
+  | 'custom-wallpaper'
+  | 'pvc-panels'
+  | 'wpc-panels'
+  | 'uv-marble'
+  | 'flooring'
+  | 'blinds'
+  | 'glass-film'
+  | 'ceiling-panels'
+  | 'artificial-grass'
+  | 'green-wall'
+  | 'wallpaper-panel-combo'
+  | 'quick-area'
+  | 'unit-converter'
+  | 'wall-panels';
 
 export interface Category {
   id: string;

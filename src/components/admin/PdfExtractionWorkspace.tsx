@@ -23,8 +23,10 @@ import {
   CatalogueDocument,
   Category,
   ImageRole,
+  ImportJobRecord,
   PdfCropRegion,
   PriceUnit,
+  Product,
   ProductDraftRecord,
 } from '../../types';
 import { AuditActor } from '../../firebase/firestoreService';
@@ -36,19 +38,34 @@ import {
 } from '../../firebase/catalogueImportService';
 import { extractFriendlyErrorMessage } from '../../firebase/errorHandler';
 import {
+  classifyStorageError,
+  uploadProductImagePair,
+} from '../../firebase/storageService';
+import {
   DetectedPdfCandidate,
   buildSampleSupplierPdfBytes,
   detectProductCandidatesFromPdfText,
 } from '../../utils/catalogueImportEngine';
+import { estimateCoverageFromDimensions } from '../../utils/materialCalculator';
+import {
+  GeminiDetectedCanvasBox,
+  GeminiPdfAutoParserPanel,
+} from './GeminiPdfAutoParserPanel';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 interface PdfExtractionWorkspaceProps {
   catalogues: CatalogueDocument[];
   categories: Category[];
+  existingProducts?: Product[];
   actor: AuditActor;
   isSuperAdmin: boolean;
   onDraftSaved: (draft: ProductDraftRecord) => void;
+  onBatchSyncComplete?: (result: {
+    publishedProducts: Product[];
+    savedDrafts: ProductDraftRecord[];
+    importJob?: ImportJobRecord;
+  }) => void;
   onToast: (msg: string) => void;
 }
 
@@ -70,9 +87,11 @@ interface RenderedPageInfo {
 export function PdfExtractionWorkspace({
   catalogues,
   categories,
+  existingProducts = [],
   actor,
   isSuperAdmin,
   onDraftSaved,
+  onBatchSyncComplete,
   onToast,
 }: PdfExtractionWorkspaceProps) {
   const physicalCategories = categories.filter((c) => c.id !== 'all-products');
@@ -106,6 +125,8 @@ export function PdfExtractionWorkspace({
   const [purchasePrice, setPurchasePrice] = useState<string>('');
   const [sellingPrice, setSellingPrice] = useState<string>('');
   const [hostedImageUrl, setHostedImageUrl] = useState('');
+  const [uploadingCrop, setUploadingCrop] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [saving, setSaving] = useState(false);
   const [generatingSku, setGeneratingSku] = useState(false);
 
@@ -224,6 +245,47 @@ export function PdfExtractionWorkspace({
     await loadPdfBytes(bytes, 'atelier-lumiere-2026-sample-lookbook.pdf');
   };
 
+  const handleApplyGeminiCrops = async (boxes: GeminiDetectedCanvasBox[]) => {
+    if (!pdfDoc || boxes.length === 0) return;
+    const grouped: Record<number, CropBox[]> = {};
+    const pageDimsCache: Record<number, { width: number; height: number }> = {};
+
+    for (let i = 0; i < boxes.length; i++) {
+      const b = boxes[i];
+      if (!pageDimsCache[b.pageNumber]) {
+        const page = await pdfDoc.getPage(b.pageNumber);
+        const vp = page.getViewport({ scale: zoom });
+        pageDimsCache[b.pageNumber] = { width: vp.width, height: vp.height };
+      }
+      const dims = pageDimsCache[b.pageNumber];
+      const x = Math.round((b.normalizedBox.xmin / 1000) * dims.width);
+      const y = Math.round((b.normalizedBox.ymin / 1000) * dims.height);
+      const width = Math.max(20, Math.round(((b.normalizedBox.xmax - b.normalizedBox.xmin) / 1000) * dims.width));
+      const height = Math.max(20, Math.round(((b.normalizedBox.ymax - b.normalizedBox.ymin) / 1000) * dims.height));
+
+      if (!grouped[b.pageNumber]) grouped[b.pageNumber] = [];
+      grouped[b.pageNumber].push({
+        id: `gem-box-${b.pageNumber}-${i}-${Date.now()}`,
+        label: b.label,
+        role: b.role,
+        x,
+        y,
+        width,
+        height,
+        previewDataUrl: b.previewDataUrl,
+      });
+    }
+
+    setCropsByPage((prev) => {
+      const next = { ...prev };
+      for (const [pageStr, list] of Object.entries(grouped)) {
+        const pNum = Number(pageStr);
+        next[pNum] = [...(prev[pNum] || []), ...list];
+      }
+      return next;
+    });
+  };
+
   const captureCropPreview = (region: PdfCropRegion): string | undefined => {
     const src = mainCanvasRef.current;
     if (!src || region.width < 12 || region.height < 12) return undefined;
@@ -329,6 +391,53 @@ export function PdfExtractionWorkspace({
     }
   };
 
+  const handleUploadActiveCropToStorage = async () => {
+    const canvas = mainCanvasRef.current;
+    if (!canvas || !activeCrop) {
+      onToast('Draw and select a crop box on the PDF page first.');
+      return;
+    }
+    setUploadingCrop(true);
+    setUploadProgress(5);
+    setStorageNotice('');
+    try {
+      const off = document.createElement('canvas');
+      off.width = Math.max(40, Math.round(activeCrop.width));
+      off.height = Math.max(40, Math.round(activeCrop.height));
+      const octx = off.getContext('2d');
+      if (!octx) throw new Error('Canvas context unavailable');
+      octx.drawImage(
+        canvas,
+        activeCrop.x,
+        activeCrop.y,
+        activeCrop.width,
+        activeCrop.height,
+        0,
+        0,
+        off.width,
+        off.height
+      );
+      const blob = await new Promise<Blob | null>((resolve) =>
+        off.toBlob((b) => resolve(b), 'image/jpeg', 0.9)
+      );
+      if (!blob) throw new Error('Failed to export cropped image blob');
+      const safeKey = (code.trim() || supplierSku.trim() || `page-${activePageNum}-${Date.now()}`)
+        .toLowerCase()
+        .replace(/[^a-z0-9-_]+/g, '-');
+      const cropFile = new File([blob], `${safeKey}.jpg`, { type: 'image/jpeg' });
+      const uploaded = await uploadProductImagePair(safeKey, cropFile, (pct) => setUploadProgress(pct));
+      setHostedImageUrl(uploaded.mainImageUrl);
+      onToast('Cropped design uploaded to Firebase Storage');
+    } catch (err) {
+      const info = classifyStorageError(err);
+      setStorageNotice(info.message);
+      onToast(info.message);
+    } finally {
+      setUploadingCrop(false);
+      setUploadProgress(0);
+    }
+  };
+
   const handleSaveDraft = async (approveImmediately: boolean) => {
     if (!name.trim()) {
       onToast('Enter a Product Name before saving draft (never auto-invented).');
@@ -338,6 +447,13 @@ export function PdfExtractionWorkspace({
     try {
       const parsedSelling = sellingPrice.trim() ? Number(sellingPrice) : null;
       const parsedPurchase = purchasePrice.trim() ? Number(purchasePrice) : null;
+      const derivedCoverage =
+        unit === 'per sqft'
+          ? 1
+          : estimateCoverageFromDimensions(
+              dimensions,
+              categoryId === 'uv-marble-sheets' ? 32 : categoryId === 'wall-panels' ? 5 : 57
+            );
       const flags: string[] = [];
       if (!code.trim()) flags.push('Missing SKU — allocate before publishing');
       if (!parsedSelling || parsedSelling <= 0) flags.push('Missing Selling Price — stays in draft until priced');
@@ -366,6 +482,7 @@ export function PdfExtractionWorkspace({
         collection: collection.trim() || undefined,
         material: material.trim() || undefined,
         dimensions: dimensions.trim() || undefined,
+        coverageSqFt: derivedCoverage,
         unit,
         purchasePrice: isSuperAdmin ? parsedPurchase : null,
         sellingPrice: parsedSelling,
@@ -432,10 +549,10 @@ export function PdfExtractionWorkspace({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8C6D3F]">
-              Real PDF.js Multi-Design Extraction &amp; Interactive Crop Studio
+              Gemini AI PDF Parser · PDF.js Multi-Design Extraction &amp; Interactive Crop Studio
             </p>
             <h3 className="font-display text-lg font-semibold text-[#292929]">
-              PDF Catalogue Extraction Workspace
+              PDF Catalogue Extraction &amp; Gemini Auto-Populator
             </h3>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -506,8 +623,9 @@ export function PdfExtractionWorkspace({
             Upload a Supplier PDF Catalogue or Try the Built-in Multi-Design Sample
           </h4>
           <p className="text-xs text-[#292929]/65 max-w-lg mx-auto">
-            Render pages with PDF.js, draw multiple crop regions per page, extract selectable supplier SKU codes,
-            and save every product as an unpublished draft with source page &amp; crop coordinates preserved.
+            Upload any supplier PDF catalogue to automatically extract product swatches, room scenes, SKUs,
+            and architectural metadata via Gemini AI and populate your Cloud Firestore product database —
+            or draw precision manual crops with PDF.js.
           </p>
           <div className="flex flex-wrap justify-center gap-2 pt-1">
             <button
@@ -521,7 +639,33 @@ export function PdfExtractionWorkspace({
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div className="space-y-4">
+          <GeminiPdfAutoParserPanel
+            pdfDoc={pdfDoc}
+            pdfFileName={pdfFileName}
+            activeCatalogue={activeCatalogue}
+            selectedCatalogueId={selectedCatalogueId}
+            categories={categories}
+            existingProducts={existingProducts}
+            selectedPageNumbers={pages.filter((p) => p.selected).map((p) => p.pageNumber)}
+            activePageNum={activePageNum}
+            pageTextByNumber={Object.fromEntries(pages.map((p) => [p.pageNumber, p.text]))}
+            actor={actor}
+            onJumpToPage={(pageNum) => {
+              setActivePageNum(pageNum);
+              setMobilePane('canvas');
+            }}
+            onApplyGeminiCrops={(boxes) => void handleApplyGeminiCrops(boxes)}
+            onSyncComplete={(res) => {
+              if (onBatchSyncComplete) {
+                onBatchSyncComplete(res);
+              } else {
+                res.savedDrafts.forEach((d) => onDraftSaved(d));
+              }
+            }}
+            onToast={onToast}
+          />
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           {/* LEFT: Page Thumbnails */}
           <div
             className={`lg:col-span-3 bg-white rounded-3xl p-4 border border-[#E8E2D8] space-y-3 ${
@@ -964,10 +1108,27 @@ export function PdfExtractionWorkspace({
               </div>
             </div>
 
-            <div>
-              <label className="block text-[11px] font-medium text-[#292929]/70 mb-1">
-                Hosted Image URL (HTTPS or /images/... · No Base64)
-              </label>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="block text-[11px] font-medium text-[#292929]/70">
+                  Hosted Image URL (Firebase Storage / HTTPS · No Base64)
+                </label>
+                {activeCrop && (
+                  <button
+                    type="button"
+                    disabled={uploadingCrop}
+                    onClick={() => void handleUploadActiveCropToStorage()}
+                    className="text-[11px] font-semibold text-[#8C6D3F] hover:text-[#292929] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  >
+                    {uploadingCrop ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Upload className="w-3 h-3" />
+                    )}
+                    {uploadingCrop ? `Uploading ${uploadProgress}%` : 'Upload Crop to Storage'}
+                  </button>
+                )}
+              </div>
               <input
                 type="text"
                 value={hostedImageUrl}
@@ -998,6 +1159,7 @@ export function PdfExtractionWorkspace({
               </button>
             </div>
           </div>
+        </div>
         </div>
       )}
     </div>

@@ -31,6 +31,12 @@ import {
   UserRole,
 } from '../types';
 import { DEFAULT_FILTERS, ProductFilterState } from '../utils/catalogueEngine';
+import {
+  FERROLI_BRAND,
+  FERROLI_CATALOGUE_DOC,
+  FERROLI_COLLECTION,
+  FERROLI_WALLPAPER_PRODUCTS,
+} from '../data/ferroliWallpapers';
 import { auth, ConnectionHealth, testFirestoreConnection } from '../firebase/config';
 import {
   logoutUser,
@@ -68,6 +74,7 @@ import {
   fetchEnquiriesFromFirestore,
   fetchOrdersFromFirestore,
   fetchPublicAppSettings,
+  fetchPublishedProductsByCategory,
   fetchPublishedProductsPage,
   fetchQuotationsFromFirestore,
   fetchRoleRegistries,
@@ -234,6 +241,7 @@ interface AppContextValue {
   saveQuotation: (quotation: Omit<Quotation, 'id' | 'quoteNumber' | 'createdAt'>) => Quotation;
   updateQuotationStatus: (id: string, status: Quotation['status']) => void;
   addProduct: (product: Omit<Product, 'id' | 'createdAt'>) => Product;
+  upsertProductInState: (product: Product) => void;
   updateProduct: (product: Product) => void;
   archiveProduct: (id: string, archived: boolean) => void;
   deleteProduct: (id: string) => void;
@@ -359,7 +367,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setConnectionHealth(health);
 
       const [prodPage, cats, subs, brs, cols, bans, catDocs, pubSettings] = await Promise.all([
-        fetchPublishedProductsPage({ pageSize: 24 }).catch(() => ({
+        fetchPublishedProductsPage({ pageSize: 100 }).catch(() => ({
           items: [] as Product[],
           lastDoc: null,
           hasMore: false,
@@ -374,20 +382,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ]);
 
       if (prodPage.items.length > 0) {
-        setProducts(prodPage.items);
+        const hasAnyFerroli = prodPage.items.some((p) => p.id.startsWith('prod-ferroli-'));
+        setProducts(
+          hasAnyFerroli ? prodPage.items : [...prodPage.items, ...FERROLI_WALLPAPER_PRODUCTS]
+        );
         lastProductCursorRef.current = prodPage.lastDoc;
         setHasMoreFirestoreProducts(prodPage.hasMore);
         setCatalogueSource('firestore');
       } else {
+        lastProductCursorRef.current = null;
+        setHasMoreFirestoreProducts(false);
         setCatalogueSource('seed-preview');
       }
 
       if (cats.length > 0) setCategories(cats);
       if (subs.length > 0) setSubcategories(subs);
-      if (brs.length > 0) setBrands(brs);
-      if (cols.length > 0) setCollections(cols);
+      if (brs.length > 0) {
+        setBrands(brs.some((b) => b.id === FERROLI_BRAND.id) ? brs : [...brs, FERROLI_BRAND]);
+      }
+      if (cols.length > 0) {
+        setCollections(
+          cols.some((c) => c.id === FERROLI_COLLECTION.id) ? cols : [...cols, FERROLI_COLLECTION]
+        );
+      }
       if (bans.length > 0) setBanners(bans);
-      if (catDocs.length > 0) setCatalogues(catDocs);
+      if (catDocs.length > 0) {
+        setCatalogues(
+          catDocs.some((c) => c.id === FERROLI_CATALOGUE_DOC.id)
+            ? catDocs
+            : [FERROLI_CATALOGUE_DOC, ...catDocs]
+        );
+      }
       if (pubSettings) setSettings(pubSettings);
     } catch {
       // Keep local seed preview if Firestore is empty or offline
@@ -400,12 +425,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     void refreshCatalogueFromFirestore();
   }, [refreshCatalogueFromFirestore]);
 
+  // Fetch category-specific published products from Firestore when browsing a category
+  useEffect(() => {
+    if (catalogueSource !== 'firestore') return;
+    if (!filters.categoryId || filters.categoryId === 'all-products') return;
+    let cancelled = false;
+    void fetchPublishedProductsByCategory(filters.categoryId, 100)
+      .then((catProds) => {
+        if (cancelled || catProds.length === 0) return;
+        setProducts((prev) => {
+          const map = new Map(prev.map((p) => [p.id, p]));
+          for (const item of catProds) map.set(item.id, item);
+          return Array.from(map.values());
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [catalogueSource, filters.categoryId]);
+
   const loadMoreFirestoreProducts = useCallback(async () => {
     if (!hasMoreFirestoreProducts || loadingMoreProducts || !lastProductCursorRef.current) return;
     setLoadingMoreProducts(true);
     try {
       const next = await fetchPublishedProductsPage({
-        pageSize: 24,
+        pageSize: 48,
         cursor: lastProductCursorRef.current,
       });
       if (next.items.length > 0) {
@@ -473,7 +518,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setUserProfile(null);
         setUserRole('customer');
         setAssignedCategories([]);
+        setAdminRegistry([]);
+        setStaffRegistry([]);
+        setAuditLogs([]);
+        setQuotations([]);
+        setOrders([]);
+        setEnquiries([]);
+        const localSnap = CatalogueRepository.loadAll();
+        setWishlistIds(localSnap.wishlistIds);
+        setProjects(localSnap.projects);
         setAuthLoading(false);
+        void refreshCatalogueFromFirestore();
         return;
       }
 
@@ -497,7 +552,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             fetchEnquiriesFromFirestore(user.uid, identity.role).catch(() => null),
           ]);
 
-        if (cloudWishlist) setWishlistIds(cloudWishlist);
+        if (cloudWishlist) {
+          // Safely merge guest local wishlist picks with cloud wishlist without dropping either
+          const localWishlist = CatalogueRepository.loadAll().wishlistIds;
+          const mergedWishlist = Array.from(new Set([...cloudWishlist, ...localWishlist]));
+          setWishlistIds(mergedWishlist);
+          CatalogueRepository.saveWishlist(mergedWishlist);
+          const missingInCloud = localWishlist.filter((id) => !cloudWishlist.includes(id));
+          if (missingInCloud.length > 0) {
+            void Promise.all(
+              missingInCloud.map((pid) => setUserWishlistItem(user.uid, pid, true).catch(() => {}))
+            );
+          }
+        }
         if (cloudRecent && cloudRecent.length > 0) setRecentlyViewedIds(cloudRecent);
         if (cloudProjects) setProjects(cloudProjects);
         if (cloudQuotes) setQuotations(cloudQuotes);
@@ -854,9 +921,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     (productId: string) => {
       const prod = products.find((p) => p.id === productId);
       let mode: CalculatorMode = 'wallpaper';
-      if (prod?.categoryId === 'wall-panels' || prod?.categoryId === 'uv-marble-sheets') mode = 'wall-panels';
-      else if (prod?.categoryId === 'flooring' || prod?.categoryId === 'artificial-grass') mode = 'flooring';
-      else if (prod?.categoryId === 'blinds' || prod?.categoryId === 'glass-film') mode = 'blinds';
+      if (prod?.categoryId === 'customized-wallpaper') mode = 'custom-wallpaper';
+      else if (prod?.categoryId === 'uv-marble-sheets') mode = 'uv-marble';
+      else if (prod?.categoryId === 'wall-panels') {
+        const hay = `${prod.name} ${prod.material} ${prod.subcategory}`.toLowerCase();
+        mode = hay.includes('pvc') && !hay.includes('wpc') ? 'pvc-panels' : 'wpc-panels';
+      } else if (prod?.categoryId === 'flooring') mode = 'flooring';
+      else if (prod?.categoryId === 'blinds') mode = 'blinds';
+      else if (prod?.categoryId === 'glass-film') mode = 'glass-film';
+      else if (prod?.categoryId === 'ceiling-mouldings') mode = 'ceiling-panels';
+      else if (prod?.categoryId === 'artificial-grass') mode = 'artificial-grass';
+      else if (prod?.categoryId === 'green-walls') mode = 'green-wall';
       setActiveCalculatorMode(mode);
       setPreselectedToolProductId(productId);
       navigate('calculator', { calculatorMode: mode });
@@ -866,15 +941,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const openCalculatorMode = useCallback(
     (mode: CalculatorMode) => {
-      setActiveCalculatorMode(mode);
+      const normalized = mode === 'wall-panels' ? 'wpc-panels' : mode;
+      setActiveCalculatorMode(normalized);
       const matching = products.find((p) => {
-        if (mode === 'wallpaper') return p.categoryId === 'wallpaper';
-        if (mode === 'wall-panels') return p.categoryId === 'wall-panels';
-        if (mode === 'flooring') return p.categoryId === 'flooring';
-        return p.categoryId === 'blinds';
+        if (normalized === 'wallpaper') return p.categoryId === 'wallpaper';
+        if (normalized === 'custom-wallpaper') return p.categoryId === 'customized-wallpaper';
+        if (normalized === 'pvc-panels' || normalized === 'wpc-panels') return p.categoryId === 'wall-panels';
+        if (normalized === 'uv-marble') return p.categoryId === 'uv-marble-sheets';
+        if (normalized === 'flooring') return p.categoryId === 'flooring';
+        if (normalized === 'blinds') return p.categoryId === 'blinds';
+        if (normalized === 'glass-film') return p.categoryId === 'glass-film';
+        if (normalized === 'ceiling-panels') return p.categoryId === 'ceiling-mouldings';
+        if (normalized === 'artificial-grass') return p.categoryId === 'artificial-grass';
+        if (normalized === 'green-wall') return p.categoryId === 'green-walls';
+        return false;
       });
       if (matching) setPreselectedToolProductId(matching.id);
-      navigate('calculator', { calculatorMode: mode });
+      navigate('calculator', { calculatorMode: normalized });
     },
     [navigate, products]
   );
@@ -1051,6 +1134,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     [getAuditActor, showToast]
   );
+
+  const upsertProductInState = useCallback((product: Product) => {
+    setProducts((prev) => [product, ...prev.filter((p) => p.id !== product.id)]);
+    setCatalogueSource('firestore');
+  }, []);
 
   const updateProduct = useCallback(
     (product: Product) => {
@@ -1496,6 +1584,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     saveQuotation,
     updateQuotationStatus,
     addProduct,
+    upsertProductInState,
     updateProduct,
     archiveProduct,
     deleteProduct,

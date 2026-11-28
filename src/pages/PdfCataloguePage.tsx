@@ -1,22 +1,126 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import * as pdfjsLib from 'pdfjs-dist';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {
+  AlertCircle,
   ArrowRight,
   BookOpen,
+  CheckCircle2,
+  Database,
   ExternalLink,
+  FileText,
+  FileUp,
+  Loader2,
+  Lock,
   Printer,
   RotateCcw,
+  ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ASSETS } from '../data/assets';
 import { t } from '../data/i18n';
-import { CatalogueDocument } from '../types';
+import { CatalogueDocument, PriceUnit, Product } from '../types';
 import { getPublishedProductsForCatalogue } from '../utils/catalogueImportEngine';
 import { formatCurrency } from '../utils/materialCalculator';
 import { ImageWithFallback } from '../components/ImageWithFallback';
+import {
+  AuditActor,
+  bulkUpsertProductsInFirestore,
+} from '../firebase/firestoreService';
+import { extractFriendlyErrorMessage } from '../firebase/errorHandler';
+import {
+  GeminiExtractedProductItem,
+  cropNormalizedRegionFromCanvas,
+  parsePdfPageViaServer,
+  persistExtractedImageAsset,
+} from '../services/geminiPdfClient';
+import {
+  buildCatalogueDocFromPdfUpload,
+  findMatchingExistingProduct,
+  mapGeminiItemToProductInput,
+  normalizeToStoreCategoryId,
+  parsePageRangeInput,
+  validateMappedProductForFirestore,
+} from '../services/pdfCatalogueMapper';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+
+interface ParsedPdfProductRow {
+  localId: string;
+  selected: boolean;
+  pageNumber: number;
+  item: GeminiExtractedProductItem;
+  swatchPreviewUrl?: string;
+  swatchBlob?: Blob;
+  swatchPixelRect?: { x: number; y: number; width: number; height: number };
+  roomPreviewUrl?: string;
+  roomBlob?: Blob;
+  syncStatus: 'ready' | 'uploading' | 'saved' | 'error';
+  syncNote?: string;
+}
+
+async function renderPdfPageToCanvas(
+  pdfDoc: pdfjsLib.PDFDocumentProxy,
+  pageNumber: number,
+  maxDimension = 1500
+): Promise<{ canvas: HTMLCanvasElement; dataUrl: string; pageText: string }> {
+  const page = await pdfDoc.getPage(pageNumber);
+  const baseViewport = page.getViewport({ scale: 1 });
+  const scale = Math.min(2.2, Math.max(1.15, maxDimension / Math.max(baseViewport.width, baseViewport.height)));
+  const viewport = page.getViewport({ scale });
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(viewport.width);
+  canvas.height = Math.round(viewport.height);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Browser canvas context unavailable for PDF rendering.');
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+
+  let pageText = '';
+  try {
+    const textContent = await page.getTextContent();
+    pageText = textContent.items
+      .map((entry) => ('str' in entry ? entry.str : ''))
+      .filter(Boolean)
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 4000);
+  } catch {
+    pageText = '';
+  }
+
+  return {
+    canvas,
+    dataUrl: canvas.toDataURL('image/jpeg', 0.88),
+    pageText,
+  };
+}
 
 export function PdfCataloguePage() {
-  const { language, products, collections, categories, brands, catalogues, settings, navigate } = useApp();
+  const {
+    language,
+    products,
+    collections,
+    categories,
+    brands,
+    catalogues,
+    settings,
+    navigate,
+    authUser,
+    userRole,
+    setAuthModalOpen,
+    upsertProductInState,
+    refreshCatalogueFromFirestore,
+    showToast,
+  } = useApp();
 
   const [selectedCatalogueId, setSelectedCatalogueId] = useState<string>('ALL');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
@@ -28,6 +132,459 @@ export function PdfCataloguePage() {
   const [selectedDesign, setSelectedDesign] = useState<string>('ALL');
   const [selectedStyle, setSelectedStyle] = useState<string>('ALL');
   const [showFilters, setShowFilters] = useState<boolean>(false);
+
+  // Gemini PDF Parser & Bulk Firestore Importer State
+  const [showPdfParser, setShowPdfParser] = useState<boolean>(false);
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
+  const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
+  const [pdfPageCount, setPdfPageCount] = useState<number>(0);
+  const [pdfCoverPreview, setPdfCoverPreview] = useState<string>('');
+  const [pdfCoverBlob, setPdfCoverBlob] = useState<Blob | null>(null);
+  const [loadingPdfFile, setLoadingPdfFile] = useState<boolean>(false);
+  const [isDraggingFile, setIsDraggingFile] = useState<boolean>(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [catalogueTitle, setCatalogueTitle] = useState<string>('');
+  const [defaultCategoryId, setDefaultCategoryId] = useState<string>('wallpaper');
+  const [defaultBrand, setDefaultBrand] = useState<string>('');
+  const [defaultCollection, setDefaultCollection] = useState<string>('');
+  const [defaultPrice, setDefaultPrice] = useState<string>('2850');
+  const [pageRangeInput, setPageRangeInput] = useState<string>('1-3');
+  const [rightsConfirmed, setRightsConfirmed] = useState<boolean>(true);
+
+  const [parsingPdf, setParsingPdf] = useState<boolean>(false);
+  const [savingToFirestore, setSavingToFirestore] = useState<boolean>(false);
+  const [parserProgressText, setParserProgressText] = useState<string>('');
+  const [parserProgressPct, setParserProgressPct] = useState<number>(0);
+  const [parserError, setParserError] = useState<string>('');
+  const [parserSuccessSummary, setParserSuccessSummary] = useState<string>('');
+  const [extractedRows, setExtractedRows] = useState<ParsedPdfProductRow[]>([]);
+
+  const isAuthorizedAdmin = Boolean(
+    authUser && (userRole === 'super_admin' || userRole === 'staff')
+  );
+
+  const physicalCategories = useMemo(
+    () => categories.filter((c) => c.id !== 'all-products'),
+    [categories]
+  );
+
+  const handlePdfFileSelected = async (file: File | null) => {
+    if (!file) return;
+    setParserError('');
+    setParserSuccessSummary('');
+
+    const isPdfMime = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    if (!isPdfMime) {
+      setParserError('Please select a valid PDF (.pdf) catalogue file.');
+      return;
+    }
+    if (file.size > 60 * 1024 * 1024) {
+      setParserError('PDF file exceeds the 60 MB browser parsing limit.');
+      return;
+    }
+
+    setLoadingPdfFile(true);
+    setExtractedRows([]);
+
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const loadedPdf = await pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) }).promise;
+      setPdfFile(file);
+      setPdfDoc(loadedPdf);
+      setPdfPageCount(loadedPdf.numPages);
+
+      const cleanTitle = file.name
+        .replace(/\.pdf$/i, '')
+        .replace(/[_-]+/g, ' ')
+        .trim();
+      setCatalogueTitle(cleanTitle || 'Uploaded PDF Catalogue');
+      setPageRangeInput(loadedPdf.numPages > 3 ? '1-3' : `1-${loadedPdf.numPages}`);
+
+      // Render cover thumbnail (page 1) for instant visual feedback & optional catalogue cover upload
+      const firstPage = await renderPdfPageToCanvas(loadedPdf, 1, 720);
+      setPdfCoverPreview(firstPage.dataUrl);
+      const coverBlob = await new Promise<Blob | null>((resolve) =>
+        firstPage.canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.85)
+      );
+      setPdfCoverBlob(coverBlob);
+    } catch (err) {
+      setPdfFile(null);
+      setPdfDoc(null);
+      setPdfPageCount(0);
+      setPdfCoverPreview('');
+      setPdfCoverBlob(null);
+      setParserError(
+        err instanceof Error
+          ? `Could not read PDF file: ${err.message}`
+          : 'Could not read the selected PDF file.'
+      );
+    } finally {
+      setLoadingPdfFile(false);
+    }
+  };
+
+  const handleResetPdfParser = () => {
+    setPdfFile(null);
+    setPdfDoc(null);
+    setPdfPageCount(0);
+    setPdfCoverPreview('');
+    setPdfCoverBlob(null);
+    setExtractedRows([]);
+    setParserError('');
+    setParserSuccessSummary('');
+    setParserProgressText('');
+    setParserProgressPct(0);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleExtractWithGemini = async () => {
+    if (!pdfDoc || !pdfFile) {
+      setParserError('Upload a PDF catalogue file first.');
+      return;
+    }
+    if (!isAuthorizedAdmin) {
+      setParserError('Sign in with an authorized Admin or Staff account to run Gemini PDF extraction.');
+      return;
+    }
+
+    const pagesToParse = parsePageRangeInput(pageRangeInput, pdfPageCount, 15);
+    setParsingPdf(true);
+    setParserError('');
+    setParserSuccessSummary('');
+    setExtractedRows([]);
+    setParserProgressPct(4);
+
+    const syntheticCatalogue: CatalogueDocument = {
+      id: 'pending-pdf-upload',
+      title: catalogueTitle.trim() || pdfFile.name.replace(/\.pdf$/i, ''),
+      categoryId: defaultCategoryId,
+      brand: defaultBrand.trim() || undefined,
+      collectionName: defaultCollection.trim() || catalogueTitle.trim(),
+      coverImage: '',
+      pageCount: pdfPageCount,
+      published: true,
+      status: 'active',
+    };
+
+    const collectedRows: ParsedPdfProductRow[] = [];
+    const failedPages: string[] = [];
+
+    try {
+      for (let idx = 0; idx < pagesToParse.length; idx++) {
+        const pageNum = pagesToParse[idx];
+        setParserProgressText(
+          `Rendering & analyzing page ${pageNum} of ${pdfPageCount} (${idx + 1}/${pagesToParse.length}) with Gemini AI...`
+        );
+        setParserProgressPct(Math.round(((idx + 0.25) / pagesToParse.length) * 92));
+
+        try {
+          const rendered = await renderPdfPageToCanvas(pdfDoc, pageNum, 1500);
+          const parsed = await parsePdfPageViaServer({
+            pageNumber: pageNum,
+            imageDataUrl: rendered.dataUrl,
+            pageText: rendered.pageText,
+            catalogue: syntheticCatalogue,
+          });
+
+          for (let pIdx = 0; pIdx < parsed.products.length; pIdx++) {
+            const rawItem = parsed.products[pIdx];
+            const normalizedItem: GeminiExtractedProductItem = {
+              ...rawItem,
+              categoryId: normalizeToStoreCategoryId(rawItem.categoryId, defaultCategoryId),
+              brand: rawItem.brand || defaultBrand.trim() || 'WALLDECOR99 Studio',
+              collection: rawItem.collection || defaultCollection.trim() || syntheticCatalogue.title,
+            };
+
+            let swatchPreviewUrl: string | undefined;
+            let swatchBlob: Blob | undefined;
+            let swatchPixelRect: { x: number; y: number; width: number; height: number } | undefined;
+            let roomPreviewUrl: string | undefined;
+            let roomBlob: Blob | undefined;
+
+            if (normalizedItem.swatchBox) {
+              try {
+                const cropped = await cropNormalizedRegionFromCanvas(
+                  rendered.canvas,
+                  normalizedItem.swatchBox,
+                  960
+                );
+                swatchPreviewUrl = cropped.previewDataUrl;
+                swatchBlob = cropped.blob;
+                swatchPixelRect = cropped.pixelRect;
+              } catch {
+                // Keep text metadata even if crop box fails
+              }
+            }
+
+            if (normalizedItem.roomPreviewBox) {
+              try {
+                const croppedRoom = await cropNormalizedRegionFromCanvas(
+                  rendered.canvas,
+                  normalizedItem.roomPreviewBox,
+                  960
+                );
+                roomPreviewUrl = croppedRoom.previewDataUrl;
+                roomBlob = croppedRoom.blob;
+              } catch {
+                // Optional room preview crop
+              }
+            }
+
+            collectedRows.push({
+              localId: `row-${pageNum}-${pIdx}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              selected: true,
+              pageNumber: pageNum,
+              item: normalizedItem,
+              swatchPreviewUrl,
+              swatchBlob,
+              swatchPixelRect,
+              roomPreviewUrl,
+              roomBlob,
+              syncStatus: 'ready',
+            });
+          }
+
+          setExtractedRows([...collectedRows]);
+        } catch (pageErr) {
+          const msg = pageErr instanceof Error ? pageErr.message : 'Page parsing failed';
+          failedPages.push(`Page ${pageNum}: ${msg}`);
+          // Stop early on auth / key / quota failures instead of hammering remaining pages
+          if (msg.includes('401') || msg.includes('403') || msg.includes('API key') || msg.includes('Sign in')) {
+            throw pageErr;
+          }
+        }
+      }
+
+      setParserProgressPct(100);
+      if (collectedRows.length === 0) {
+        setParserError(
+          failedPages.length > 0
+            ? failedPages[0]
+            : `No product swatches were detected on page(s) ${pagesToParse.join(', ')}. Try selecting product pages (skipping cover/index pages).`
+        );
+      } else {
+        setParserSuccessSummary(
+          `Extracted ${collectedRows.length} product(s) across ${pagesToParse.length} page(s). Review the mapped Firestore fields below and click Bulk Update Firestore.`
+        );
+        if (failedPages.length > 0) {
+          setParserError(`Some pages had issues: ${failedPages.slice(0, 2).join(' | ')}`);
+        }
+      }
+    } catch (err) {
+      setParserError(extractFriendlyErrorMessage(err));
+    } finally {
+      setParsingPdf(false);
+      setParserProgressText('');
+    }
+  };
+
+  const updateExtractedRowItem = (
+    localId: string,
+    patch: Partial<GeminiExtractedProductItem>
+  ) => {
+    setExtractedRows((prev) =>
+      prev.map((row) =>
+        row.localId === localId
+          ? { ...row, item: { ...row.item, ...patch }, syncStatus: 'ready', syncNote: undefined }
+          : row
+      )
+    );
+  };
+
+  const toggleRowSelected = (localId: string) => {
+    setExtractedRows((prev) =>
+      prev.map((row) => (row.localId === localId ? { ...row, selected: !row.selected } : row))
+    );
+  };
+
+  const removeExtractedRow = (localId: string) => {
+    setExtractedRows((prev) => prev.filter((row) => row.localId !== localId));
+  };
+
+  const handleBulkSaveToFirestore = async () => {
+    if (!isAuthorizedAdmin || !authUser) {
+      setParserError('Sign in with an authorized Admin or Staff account to update Firestore.');
+      return;
+    }
+
+    const chosenRows = extractedRows.filter((r) => r.selected);
+    if (chosenRows.length === 0) {
+      setParserError('Select at least one extracted product row to sync to Firestore.');
+      return;
+    }
+    if (!rightsConfirmed) {
+      setParserError('Confirm publishing rights before writing products to Firestore.');
+      return;
+    }
+
+    const actor: AuditActor = {
+      uid: authUser.uid,
+      email: authUser.email || 'admin@walldecor99.com',
+      role: userRole === 'super_admin' ? 'super_admin' : 'staff',
+    };
+
+    const fallbackPriceNum = defaultPrice.trim() ? Number(defaultPrice) : null;
+    const safeCatalogueTitle =
+      catalogueTitle.trim() || pdfFile?.name.replace(/\.pdf$/i, '') || 'PDF Catalogue';
+
+    const provisionalCatalogueDoc = buildCatalogueDocFromPdfUpload({
+      fileName: pdfFile?.name || `${safeCatalogueTitle}.pdf`,
+      title: safeCatalogueTitle,
+      categoryId: defaultCategoryId,
+      brand: defaultBrand.trim() || chosenRows[0]?.item.brand || 'WALLDECOR99 Studio',
+      collectionName: defaultCollection.trim() || safeCatalogueTitle,
+      pageCount: pdfPageCount || 1,
+      productCount: chosenRows.length,
+      rightsConfirmed,
+    });
+
+    setSavingToFirestore(true);
+    setParserError('');
+    setParserSuccessSummary('');
+    setParserProgressPct(5);
+    setParserProgressText(`Preparing & validating ${chosenRows.length} product(s) for Firestore...`);
+
+    try {
+      const mappedProducts: Array<Omit<Product, 'createdAt' | 'updatedAt'> & { id: string }> = [];
+      const validationFailures: string[] = [];
+      let coverHostedUrl = '';
+
+      if (pdfCoverBlob) {
+        try {
+          const uploadedCover = await persistExtractedImageAsset({
+            slug: `${provisionalCatalogueDoc.id}-cover`,
+            blob: pdfCoverBlob,
+          });
+          coverHostedUrl = uploadedCover.mainImageUrl;
+        } catch {
+          // Optional cover upload
+        }
+      }
+
+      for (let i = 0; i < chosenRows.length; i++) {
+        const row = chosenRows[i];
+        setExtractedRows((prev) =>
+          prev.map((r) =>
+            r.localId === row.localId
+              ? { ...r, syncStatus: 'uploading', syncNote: 'Uploading swatch asset...' }
+              : r
+          )
+        );
+        setParserProgressPct(Math.round(((i + 0.3) / chosenRows.length) * 65));
+        setParserProgressText(
+          `Uploading image assets & validating schema (${i + 1}/${chosenRows.length}): ${row.item.code || row.item.name}`
+        );
+
+        let mainImageUrl: string | undefined;
+        let thumbnailUrl: string | undefined;
+        let roomPreviewUrl: string | undefined;
+        const baseSlug = `${row.item.brand || 'pdf'}-${row.item.code || `p${row.pageNumber}-${i + 1}`}`;
+
+        if (row.swatchBlob) {
+          const uploadedSwatch = await persistExtractedImageAsset({
+            slug: baseSlug,
+            blob: row.swatchBlob,
+          });
+          mainImageUrl = uploadedSwatch.mainImageUrl;
+          thumbnailUrl = uploadedSwatch.thumbnailUrl;
+        }
+
+        if (row.roomBlob) {
+          const uploadedRoom = await persistExtractedImageAsset({
+            slug: `${baseSlug}-room`,
+            blob: row.roomBlob,
+          });
+          roomPreviewUrl = uploadedRoom.mainImageUrl;
+        }
+
+        const mapped = mapGeminiItemToProductInput({
+          item: row.item,
+          pageNumber: row.pageNumber,
+          catalogueId: provisionalCatalogueDoc.id,
+          catalogueName: safeCatalogueTitle,
+          defaultCategoryId,
+          defaultBrand: defaultBrand.trim() || undefined,
+          defaultCollection: defaultCollection.trim() || undefined,
+          fallbackSellingPrice:
+            fallbackPriceNum !== null && Number.isFinite(fallbackPriceNum) ? fallbackPriceNum : null,
+          mainImageUrl,
+          thumbnailUrl,
+          roomPreviewUrl,
+          pixelCropRect: row.swatchPixelRect,
+          existingProducts: products,
+          rightsConfirmed,
+          indexOnPage: i,
+        });
+
+        const check = validateMappedProductForFirestore(mapped.product, !mapped.isUpdate);
+        if (!check.valid) {
+          const errText = check.errors.join(' ');
+          validationFailures.push(`${mapped.product.code}: ${errText}`);
+          setExtractedRows((prev) =>
+            prev.map((r) =>
+              r.localId === row.localId
+                ? { ...r, syncStatus: 'error', syncNote: errText }
+                : r
+            )
+          );
+          continue;
+        }
+
+        mappedProducts.push(mapped.product);
+      }
+
+      if (mappedProducts.length === 0) {
+        setParserError(
+          validationFailures[0] ||
+            'No selected products passed Firestore schema validation. Please check prices and required fields.'
+        );
+        return;
+      }
+
+      setParserProgressPct(75);
+      setParserProgressText(`Committing ${mappedProducts.length} product(s) to Firestore in bulk batches...`);
+
+      const finalCatalogueDoc: CatalogueDocument = {
+        ...provisionalCatalogueDoc,
+        coverImage: coverHostedUrl || mappedProducts[0]?.mainImage || '',
+        productCount: mappedProducts.length,
+      };
+
+      const bulkResult = await bulkUpsertProductsInFirestore(mappedProducts, actor, {
+        catalogueDoc: actor.role === 'super_admin' ? finalCatalogueDoc : undefined,
+        onProgress: (done, total) => {
+          setParserProgressPct(75 + Math.round((done / Math.max(1, total)) * 23));
+        },
+      });
+
+      for (const saved of bulkResult.savedProducts) {
+        upsertProductInState(saved);
+      }
+
+      setExtractedRows((prev) =>
+        prev.map((row) =>
+          row.selected && row.syncStatus !== 'error'
+            ? { ...row, syncStatus: 'saved', syncNote: 'Synced to Firestore' }
+            : row
+        )
+      );
+
+      await refreshCatalogueFromFirestore();
+      setParserProgressPct(100);
+
+      const summary = `Bulk Firestore update complete: ${bulkResult.createdCount} created, ${bulkResult.updatedCount} updated${
+        validationFailures.length > 0 ? ` (${validationFailures.length} skipped due to validation)` : ''
+      }.`;
+      setParserSuccessSummary(summary);
+      showToast(summary);
+    } catch (err) {
+      setParserError(extractFriendlyErrorMessage(err));
+    } finally {
+      setSavingToFirestore(false);
+      setParserProgressText('');
+    }
+  };
 
   const publicProducts = useMemo(
     () => products.filter((p) => p.published !== false && !p.archived),
@@ -140,8 +697,8 @@ export function PdfCataloguePage() {
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-[#E8E2D8] flex flex-col sm:flex-row sm:items-center justify-between gap-4 no-print">
-        <div className="flex items-center gap-4">
+      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-[#E8E2D8] flex flex-col lg:flex-row lg:items-center justify-between gap-4 no-print">
+        <div className="flex items-center gap-4 min-w-0">
           <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#FAF8F2] border border-[#E8E2D8] overflow-hidden shrink-0">
             <ImageWithFallback
               src={ASSETS.tools.catalogue}
@@ -150,7 +707,7 @@ export function PdfCataloguePage() {
               className="w-full h-full object-cover"
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-xs font-medium text-[#8C6D3F]">
               Curated Digital Lookbooks &amp; Surface Library
             </p>
@@ -163,7 +720,20 @@ export function PdfCataloguePage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowPdfParser((v) => !v)}
+            aria-expanded={showPdfParser}
+            className={`h-11 px-4 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+              showPdfParser
+                ? 'bg-[#8C6D3F] border-[#8C6D3F] text-white'
+                : 'bg-[#FAF8F2] border-[#C5A574] hover:bg-[#F3ECE0] text-[#292929]'
+            }`}
+          >
+            <Sparkles className={`w-4 h-4 ${showPdfParser ? 'text-white' : 'text-[#8C6D3F]'}`} />
+            {showPdfParser ? 'Hide AI PDF Parser' : 'Parse PDF with Gemini AI'}
+          </button>
           <button
             type="button"
             onClick={() => setShowFilters((v) => !v)}
@@ -182,6 +752,528 @@ export function PdfCataloguePage() {
           </button>
         </div>
       </div>
+
+      {/* Gemini AI PDF Catalogue Parser & Bulk Firestore Importer */}
+      {showPdfParser && (
+        <section
+          aria-label="Gemini AI PDF Catalogue Parser"
+          className="bg-white rounded-3xl p-5 sm:p-6 border border-[#C5A574]/60 shadow-xs space-y-5 no-print"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-4 border-b border-[#EDE6DB]">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#8C6D3F]">
+                <Sparkles className="w-4 h-4" />
+                Gemini AI Catalogue Extractor · Bulk Firestore Sync
+              </div>
+              <h2 className="font-display text-lg sm:text-xl font-semibold text-[#292929]">
+                Upload a PDF Catalogue &amp; Bulk Update Firestore
+              </h2>
+              <p className="text-xs sm:text-sm text-[#292929]/65 max-w-2xl">
+                Select a supplier or brand PDF catalogue. Gemini AI extracts product SKUs, specifications, prices, and swatch crops mapped directly to your Firestore product schema for chunked bulk updates.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowPdfParser(false)}
+              aria-label="Close AI PDF Parser"
+              className="self-end sm:self-start w-9 h-9 rounded-xl bg-[#FAF8F2] border border-[#E8E2D8] hover:border-[#C5A574] inline-flex items-center justify-center text-[#292929]/70 cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {!isAuthorizedAdmin && (
+            <div className="rounded-2xl bg-[#FAF8F2] border border-[#E8E2D8] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <Lock className="w-4 h-4 text-[#8C6D3F] mt-0.5 shrink-0" />
+                <div className="text-xs text-[#292929]/80 space-y-0.5">
+                  <p className="font-semibold text-[#292929]">
+                    Admin or Staff sign-in required for Gemini extraction &amp; Firestore writes
+                  </p>
+                  <p className="text-[#292929]/65">
+                    You can preview any PDF locally below. Sign in with your authorized account to run Gemini AI extraction and bulk update the database.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(true)}
+                className="h-9 px-4 rounded-xl bg-[#292929] hover:bg-[#3D3D3D] text-white text-xs font-semibold whitespace-nowrap cursor-pointer shrink-0"
+              >
+                Sign In as Admin
+              </button>
+            </div>
+          )}
+
+          {/* Step 1: File Input & PDF Metadata */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div className="lg:col-span-5 space-y-3">
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDraggingFile(true);
+                }}
+                onDragLeave={() => setIsDraggingFile(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDraggingFile(false);
+                  const dropped = e.dataTransfer.files?.[0] || null;
+                  void handlePdfFileSelected(dropped);
+                }}
+                className={`rounded-2xl border-2 border-dashed p-5 transition-colors ${
+                  isDraggingFile
+                    ? 'border-[#8C6D3F] bg-[#FAF8F2]'
+                    : 'border-[#E8E2D8] bg-[#FAF8F2]/60 hover:border-[#C5A574]'
+                }`}
+              >
+                <input
+                  ref={fileInputRef}
+                  id="pdf-catalogue-file-input"
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  onChange={(e) => void handlePdfFileSelected(e.target.files?.[0] || null)}
+                  className="sr-only"
+                />
+                <label
+                  htmlFor="pdf-catalogue-file-input"
+                  className="flex flex-col items-center text-center gap-2.5 cursor-pointer"
+                >
+                  <div className="w-12 h-12 rounded-2xl bg-white border border-[#E8E2D8] flex items-center justify-center">
+                    {loadingPdfFile ? (
+                      <Loader2 className="w-5 h-5 text-[#8C6D3F] animate-spin" />
+                    ) : (
+                      <FileUp className="w-5 h-5 text-[#8C6D3F]" />
+                    )}
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-sm font-semibold text-[#292929]">
+                      {pdfFile ? 'Change PDF Catalogue File' : 'Choose PDF Catalogue File'}
+                    </p>
+                    <p className="text-xs text-[#292929]/60">
+                      Drag and drop a PDF here, or click to browse (max 60 MB)
+                    </p>
+                  </div>
+                </label>
+
+                {pdfFile && (
+                  <div className="mt-4 pt-4 border-t border-[#E8E2D8] flex items-center gap-3">
+                    {pdfCoverPreview ? (
+                      <img
+                        src={pdfCoverPreview}
+                        alt="PDF Page 1 Preview"
+                        className="w-14 h-18 rounded-xl object-cover border border-[#E8E2D8] bg-white shrink-0"
+                      />
+                    ) : (
+                      <div className="w-14 h-18 rounded-xl bg-white border border-[#E8E2D8] flex items-center justify-center shrink-0">
+                        <FileText className="w-5 h-5 text-[#8C6D3F]" />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-semibold text-[#292929] truncate">{pdfFile.name}</p>
+                      <p className="text-[11px] text-[#292929]/60 tabular-nums mt-0.5">
+                        {pdfPageCount} page{pdfPageCount === 1 ? '' : 's'} ·{' '}
+                        {(pdfFile.size / (1024 * 1024)).toFixed(2)} MB
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleResetPdfParser}
+                        className="mt-1.5 text-[11px] font-semibold text-[#8C6D3F] hover:text-[#292929] cursor-pointer"
+                      >
+                        Remove file
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Step 2: Catalogue Mapping Defaults & Extraction Trigger */}
+            <div className="lg:col-span-7 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="pdf-catalogue-title"
+                    className="block text-[11px] font-semibold text-[#292929]/75"
+                  >
+                    Catalogue Title
+                  </label>
+                  <input
+                    id="pdf-catalogue-title"
+                    type="text"
+                    value={catalogueTitle}
+                    onChange={(e) => setCatalogueTitle(e.target.value)}
+                    placeholder="e.g. FERROLI Premium Wallpaper 2026"
+                    className="w-full h-10 px-3 rounded-xl border border-[#E8E2D8] bg-[#FAF8F2] text-xs text-[#292929] focus:outline-none focus:border-[#8C6D3F]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label
+                    htmlFor="pdf-default-category"
+                    className="block text-[11px] font-semibold text-[#292929]/75"
+                  >
+                    Default Firestore Category
+                  </label>
+                  <select
+                    id="pdf-default-category"
+                    value={defaultCategoryId}
+                    onChange={(e) => setDefaultCategoryId(e.target.value)}
+                    className="w-full h-10 px-3 rounded-xl border border-[#E8E2D8] bg-[#FAF8F2] text-xs text-[#292929] focus:outline-none focus:border-[#8C6D3F]"
+                  >
+                    {physicalCategories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label
+                    htmlFor="pdf-default-brand"
+                    className="block text-[11px] font-semibold text-[#292929]/75"
+                  >
+                    Default Brand
+                  </label>
+                  <input
+                    id="pdf-default-brand"
+                    type="text"
+                    value={defaultBrand}
+                    onChange={(e) => setDefaultBrand(e.target.value)}
+                    placeholder="e.g. FERROLI or Atelier Milano"
+                    className="w-full h-10 px-3 rounded-xl border border-[#E8E2D8] bg-[#FAF8F2] text-xs text-[#292929] focus:outline-none focus:border-[#8C6D3F]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label
+                    htmlFor="pdf-default-collection"
+                    className="block text-[11px] font-semibold text-[#292929]/75"
+                  >
+                    Collection Name
+                  </label>
+                  <input
+                    id="pdf-default-collection"
+                    type="text"
+                    value={defaultCollection}
+                    onChange={(e) => setDefaultCollection(e.target.value)}
+                    placeholder="e.g. Ivory Heritage 2026"
+                    className="w-full h-10 px-3 rounded-xl border border-[#E8E2D8] bg-[#FAF8F2] text-xs text-[#292929] focus:outline-none focus:border-[#8C6D3F]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label
+                    htmlFor="pdf-default-price"
+                    className="block text-[11px] font-semibold text-[#292929]/75"
+                  >
+                    Fallback Selling Price ({settings.currencySymbol})
+                  </label>
+                  <input
+                    id="pdf-default-price"
+                    type="number"
+                    min={1}
+                    value={defaultPrice}
+                    onChange={(e) => setDefaultPrice(e.target.value)}
+                    placeholder="2850"
+                    className="w-full h-10 px-3 rounded-xl border border-[#E8E2D8] bg-[#FAF8F2] text-xs text-[#292929] tabular-nums focus:outline-none focus:border-[#8C6D3F]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label
+                    htmlFor="pdf-page-range"
+                    className="block text-[11px] font-semibold text-[#292929]/75"
+                  >
+                    Pages to Parse (e.g. 1-3, 5, or all — max 15/run)
+                  </label>
+                  <input
+                    id="pdf-page-range"
+                    type="text"
+                    value={pageRangeInput}
+                    onChange={(e) => setPageRangeInput(e.target.value)}
+                    placeholder="1-3"
+                    className="w-full h-10 px-3 rounded-xl border border-[#E8E2D8] bg-[#FAF8F2] text-xs text-[#292929] tabular-nums focus:outline-none focus:border-[#8C6D3F]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                <label className="inline-flex items-center gap-2 text-xs text-[#292929]/80 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={rightsConfirmed}
+                    onChange={(e) => setRightsConfirmed(e.target.checked)}
+                    className="w-4 h-4 accent-[#8C6D3F] rounded"
+                  />
+                  <span>I confirm rights to publish extracted swatches &amp; specifications</span>
+                </label>
+
+                <button
+                  type="button"
+                  disabled={!pdfDoc || parsingPdf || savingToFirestore}
+                  onClick={() => void handleExtractWithGemini()}
+                  className="h-10 px-5 rounded-xl bg-[#292929] hover:bg-[#3D3D3D] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  {parsingPdf ? (
+                    <Loader2 className="w-4 h-4 text-[#C5A574] animate-spin" />
+                  ) : (
+                    <Sparkles className="w-4 h-4 text-[#C5A574]" />
+                  )}
+                  {parsingPdf ? 'Extracting with Gemini...' : 'Extract Products with Gemini AI'}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Progress Bar & Status Banners */}
+          {(parsingPdf || savingToFirestore) && (
+            <div className="rounded-2xl bg-[#FAF8F2] border border-[#E8E2D8] p-3.5 space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-[#292929]">{parserProgressText || 'Processing...'}</span>
+                <span className="font-semibold text-[#8C6D3F] tabular-nums">{parserProgressPct}%</span>
+              </div>
+              <div className="h-2 rounded-full bg-[#EDE6DB] overflow-hidden">
+                <div
+                  className="h-full bg-[#8C6D3F] transition-all duration-300"
+                  style={{ width: `${Math.max(4, parserProgressPct)}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {parserError && (
+            <div
+              role="alert"
+              className="rounded-2xl bg-[#FDF4F3] border border-[#EBC6C2] p-3.5 flex items-start gap-2.5 text-xs text-[#8E2A23]"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{parserError}</span>
+            </div>
+          )}
+
+          {parserSuccessSummary && (
+            <div
+              role="status"
+              className="rounded-2xl bg-[#F4F8F2] border border-[#CFE0C8] p-3.5 flex items-start gap-2.5 text-xs text-[#2D5A27]"
+            >
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{parserSuccessSummary}</span>
+            </div>
+          )}
+
+          {/* Step 3: Extracted Schema Mapping Review & Bulk Update Trigger */}
+          {extractedRows.length > 0 && (
+            <div className="space-y-3 pt-2 border-t border-[#EDE6DB]">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-display text-base font-semibold text-[#292929]">
+                    Extracted Products Mapped to Firestore Schema ({extractedRows.length})
+                  </h3>
+                  <p className="text-xs text-[#292929]/60">
+                    Matching SKUs will update existing Firestore documents; new SKUs will be created in atomic chunks.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={savingToFirestore || parsingPdf || extractedRows.every((r) => !r.selected)}
+                  onClick={() => void handleBulkSaveToFirestore()}
+                  className="h-10 px-5 rounded-xl bg-[#8C6D3F] hover:bg-[#755930] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  {savingToFirestore ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Database className="w-4 h-4" />
+                  )}
+                  {savingToFirestore
+                    ? 'Syncing Bulk Batches...'
+                    : `Bulk Update Firestore (${extractedRows.filter((r) => r.selected).length})`}
+                </button>
+              </div>
+
+              <div className="overflow-x-auto rounded-2xl border border-[#E8E2D8]">
+                <table className="w-full text-left border-collapse min-w-[820px]">
+                  <thead>
+                    <tr className="bg-[#FAF8F2] border-b border-[#E8E2D8] text-[11px] font-semibold text-[#292929]/70">
+                      <th className="py-2.5 px-3 w-10">Sync</th>
+                      <th className="py-2.5 px-3 w-20">Swatch</th>
+                      <th className="py-2.5 px-3">SKU &amp; Mode</th>
+                      <th className="py-2.5 px-3">Product Name &amp; Material</th>
+                      <th className="py-2.5 px-3">Category</th>
+                      <th className="py-2.5 px-3">Price &amp; Unit</th>
+                      <th className="py-2.5 px-3">Status</th>
+                      <th className="py-2.5 px-3 w-10" />
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#EDE6DB] text-xs">
+                    {extractedRows.map((row) => {
+                      const matchedExisting = findMatchingExistingProduct(row.item, products);
+                      const effectivePrice =
+                        row.item.sellingPrice && row.item.sellingPrice > 0
+                          ? row.item.sellingPrice
+                          : defaultPrice.trim()
+                            ? Number(defaultPrice)
+                            : 0;
+                      const isSchemaValid =
+                        row.item.code.trim().length >= 2 &&
+                        row.item.name.trim().length >= 2 &&
+                        effectivePrice > 0;
+
+                      return (
+                        <tr key={row.localId} className="align-top hover:bg-[#FAF8F2]/50">
+                          <td className="py-3 px-3">
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${row.item.code || row.item.name} for Firestore update`}
+                              checked={row.selected}
+                              onChange={() => toggleRowSelected(row.localId)}
+                              className="w-4 h-4 accent-[#8C6D3F] mt-1"
+                            />
+                          </td>
+                          <td className="py-3 px-3">
+                            <div className="w-14 h-14 rounded-xl overflow-hidden bg-[#FAF8F2] border border-[#E8E2D8]">
+                              {row.swatchPreviewUrl ? (
+                                <img
+                                  src={row.swatchPreviewUrl}
+                                  alt={row.item.name}
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center text-[10px] text-[#292929]/45">
+                                  P.{row.pageNumber}
+                                </div>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 space-y-1.5 min-w-[140px]">
+                            <input
+                              type="text"
+                              aria-label="Product SKU code"
+                              value={row.item.code}
+                              onChange={(e) =>
+                                updateExtractedRowItem(row.localId, { code: e.target.value })
+                              }
+                              className="w-full h-8 px-2.5 rounded-lg border border-[#E8E2D8] bg-white text-xs font-semibold tabular-nums"
+                            />
+                            <div className="flex items-center gap-1.5 text-[10px] font-semibold">
+                              <span
+                                className={
+                                  matchedExisting ? 'text-[#8C6D3F]' : 'text-[#2D5A27]'
+                                }
+                              >
+                                {matchedExisting ? 'UPDATE EXISTING' : 'NEW PRODUCT'}
+                              </span>
+                              <span className="text-[#292929]/45">· Pg {row.pageNumber}</span>
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 space-y-1.5 min-w-[210px]">
+                            <input
+                              type="text"
+                              aria-label="Product name"
+                              value={row.item.name}
+                              onChange={(e) =>
+                                updateExtractedRowItem(row.localId, { name: e.target.value })
+                              }
+                              className="w-full h-8 px-2.5 rounded-lg border border-[#E8E2D8] bg-white text-xs font-medium"
+                            />
+                            <input
+                              type="text"
+                              aria-label="Product material"
+                              value={row.item.material}
+                              onChange={(e) =>
+                                updateExtractedRowItem(row.localId, { material: e.target.value })
+                              }
+                              placeholder="Material specification"
+                              className="w-full h-7 px-2.5 rounded-lg border border-[#EDE6DB] bg-[#FAF8F2] text-[11px] text-[#292929]/75"
+                            />
+                          </td>
+                          <td className="py-3 px-3 min-w-[145px]">
+                            <select
+                              aria-label="Product category"
+                              value={row.item.categoryId}
+                              onChange={(e) =>
+                                updateExtractedRowItem(row.localId, { categoryId: e.target.value })
+                              }
+                              className="w-full h-8 px-2 rounded-lg border border-[#E8E2D8] bg-white text-xs"
+                            >
+                              {physicalCategories.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.name}
+                                </option>
+                              ))}
+                            </select>
+                            <p className="text-[11px] text-[#292929]/55 mt-1 truncate max-w-[140px]">
+                              {row.item.dimensions || 'Standard'}
+                            </p>
+                          </td>
+                          <td className="py-3 px-3 space-y-1.5 min-w-[135px]">
+                            <input
+                              type="number"
+                              aria-label="Selling price"
+                              min={1}
+                              value={row.item.sellingPrice ?? ''}
+                              placeholder={defaultPrice || 'Price'}
+                              onChange={(e) =>
+                                updateExtractedRowItem(row.localId, {
+                                  sellingPrice: e.target.value ? Number(e.target.value) : null,
+                                })
+                              }
+                              className="w-full h-8 px-2.5 rounded-lg border border-[#E8E2D8] bg-white text-xs tabular-nums"
+                            />
+                            <select
+                              aria-label="Pricing unit"
+                              value={row.item.unit}
+                              onChange={(e) =>
+                                updateExtractedRowItem(row.localId, {
+                                  unit: e.target.value as PriceUnit,
+                                })
+                              }
+                              className="w-full h-7 px-2 rounded-lg border border-[#EDE6DB] bg-[#FAF8F2] text-[11px]"
+                            >
+                              <option value="per roll">per roll</option>
+                              <option value="per panel">per panel</option>
+                              <option value="per sqft">per sqft</option>
+                              <option value="per piece">per piece</option>
+                            </select>
+                          </td>
+                          <td className="py-3 px-3 min-w-[120px]">
+                            {row.syncStatus === 'saved' ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2D5A27]">
+                                <CheckCircle2 className="w-3.5 h-3.5" /> Synced
+                              </span>
+                            ) : row.syncStatus === 'uploading' ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8C6D3F]">
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" /> Syncing...
+                              </span>
+                            ) : row.syncStatus === 'error' ? (
+                              <span className="text-[11px] font-medium text-[#8E2A23]">
+                                {row.syncNote || 'Validation error'}
+                              </span>
+                            ) : isSchemaValid ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2D5A27]">
+                                <ShieldCheck className="w-3.5 h-3.5" /> Schema Ready
+                              </span>
+                            ) : (
+                              <span className="text-[11px] font-medium text-[#8E2A23]">
+                                Needs SKU/Price
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-3">
+                            <button
+                              type="button"
+                              aria-label={`Remove ${row.item.code || row.item.name}`}
+                              onClick={() => removeExtractedRow(row.localId)}
+                              className="p-1.5 rounded-lg text-[#292929]/50 hover:text-[#8E2A23] hover:bg-[#FDF4F3] cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Published Digital Catalogue Cards */}
       {publishedCatalogues.length > 0 && (
