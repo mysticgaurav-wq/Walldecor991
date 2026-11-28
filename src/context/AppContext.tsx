@@ -366,6 +366,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const health = await testFirestoreConnection();
       setConnectionHealth(health);
 
+      if (!health.reachable) {
+        lastProductCursorRef.current = null;
+        setHasMoreFirestoreProducts(false);
+        setCatalogueSource('seed-preview');
+        return;
+      }
+
       const [prodPage, cats, subs, brs, cols, bans, catDocs, pubSettings] = await Promise.all([
         fetchPublishedProductsPage({ pageSize: 100 }).catch(() => ({
           items: [] as Product[],

@@ -25,6 +25,7 @@ import {
   sanitizeDocId,
   sanitizeSafeUrl,
 } from './errorHandler';
+import { sanitizePublicProductAttributes } from '../utils/catalogueImportEngine';
 import {
   AdminRegistryEntry,
   AdminSettings,
@@ -236,8 +237,9 @@ export function buildFirestoreProductPayload(
   if (product.width) payload.width = clampString(product.width, 60);
   if (product.height) payload.height = clampString(product.height, 60);
   if (product.thickness) payload.thickness = clampString(product.thickness, 60);
-  if (product.attributes && Object.keys(product.attributes).length > 0) {
-    payload.attributes = product.attributes;
+  const cleanAttributes = sanitizePublicProductAttributes(product.attributes);
+  if (cleanAttributes) {
+    payload.attributes = cleanAttributes;
   }
   if (product.supplierSku) payload.supplierSku = clampString(product.supplierSku, 60);
   if (product.sourceCatalogueId) payload.sourceCatalogueId = clampString(product.sourceCatalogueId, 80);

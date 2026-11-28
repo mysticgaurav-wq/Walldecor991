@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="WALLDECOR99">
+  <defs>
+    <linearGradient id="wd99-gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#D7BE94" />
+      <stop offset="50%" stop-color="#C5A574" />
+      <stop offset="100%" stop-color="#8C6A36" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#FAF8F2" stroke="url(#wd99-gold)" stroke-width="3" />
+  <rect x="7" y="7" width="50" height="50" rx="10" fill="none" stroke="#C5A574" stroke-opacity="0.35" stroke-width="1.2" />
+  <path d="M13 21 L18.5 41 L23 27.5 L27.5 41 L33 21" fill="none" stroke="#292929" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+  <text x="35" y="40" font-family="Georgia, 'Times New Roman', serif" font-size="16" font-weight="700" fill="url(#wd99-gold)" letter-spacing="-0.5">99</text>
+</svg>

@@ -780,6 +780,55 @@ export const CATEGORY_ATTRIBUTE_TEMPLATES: Record<string, CategoryAttributeField
   ],
 };
 
+export const EXTRA_PUBLIC_ATTRIBUTE_OPTIONS: ReadonlyArray<{ key: string; label: string }> = [
+  { key: 'acousticRating', label: 'Acoustic Rating' },
+  { key: 'warrantyYears', label: 'Warranty (Years)' },
+  { key: 'washable', label: 'Washable' },
+  { key: 'installationType', label: 'Installation Type' },
+  { key: 'ecoFriendly', label: 'Eco Friendly' },
+  { key: 'stainResistant', label: 'Stain Resistant' },
+  { key: 'scratchResistant', label: 'Scratch Resistant' },
+  { key: 'antiSlipRating', label: 'Anti-Slip Rating' },
+  { key: 'fireRating', label: 'Fire Rating' },
+  { key: 'weightGsm', label: 'Weight (GSM)' },
+];
+
+export const ALLOWED_PUBLIC_PRODUCT_ATTRIBUTE_KEYS: ReadonlySet<string> = new Set([
+  ...Object.values(CATEGORY_ATTRIBUTE_TEMPLATES).flatMap((fields) => fields.map((f) => f.key)),
+  ...EXTRA_PUBLIC_ATTRIBUTE_OPTIONS.map((f) => f.key),
+]);
+
+/**
+ * Enforces strict public product attribute allowlist & scalar-only values,
+ * mirroring firestore.rules `isValidProductAttributes(m)` so confidential supplier
+ * or arbitrary nested fields can never enter public product documents.
+ */
+export function sanitizePublicProductAttributes(
+  raw?: Record<string, unknown>
+): Record<string, string | number | boolean> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const out: Record<string, string | number | boolean> = {};
+  let count = 0;
+  for (const [key, value] of Object.entries(raw)) {
+    if (count >= 25) break;
+    if (!ALLOWED_PUBLIC_PRODUCT_ATTRIBUTE_KEYS.has(key)) continue;
+    if (typeof value === 'boolean') {
+      out[key] = value;
+      count += 1;
+    } else if (typeof value === 'number' && Number.isFinite(value) && value >= -100000 && value <= 1000000) {
+      out[key] = value;
+      count += 1;
+    } else if (typeof value === 'string') {
+      const trimmed = value.trim().slice(0, 120);
+      if (trimmed && !/^\s*(data|javascript|vbscript|file|blob):/i.test(trimmed)) {
+        out[key] = trimmed;
+        count += 1;
+      }
+    }
+  }
+  return count > 0 ? out : undefined;
+}
+
 // =============================================================================
 // 7. Duplicate Detection (SKU & Image Fingerprint)
 // =============================================================================

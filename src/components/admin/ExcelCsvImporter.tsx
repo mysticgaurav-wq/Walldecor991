@@ -1,5 +1,4 @@
 import React, { useMemo, useRef, useState } from 'react';
-import * as XLSX from 'xlsx';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -31,6 +30,11 @@ import {
   buildCsvErrorReport,
   validateImportRow,
 } from '../../utils/catalogueImportEngine';
+import {
+  buildCsvText,
+  buildXlsxBlob,
+  parseSpreadsheetFile,
+} from '../../utils/spreadsheetIO';
 
 interface ExcelCsvImporterProps {
   products: Product[];
@@ -76,7 +80,7 @@ export function ExcelCsvImporter({
   const invalidRows = useMemo(() => validatedRows.filter((r) => !r.valid), [validatedRows]);
   const duplicateRows = useMemo(() => validatedRows.filter((r) => r.isDuplicateSku), [validatedRows]);
 
-  const downloadTemplate = (format: 'xlsx' | 'csv') => {
+  const downloadTemplate = async (format: 'xlsx' | 'csv') => {
     const sampleRow: Record<string, string> = {
       SKU: 'WP-000101',
       'Supplier Code': 'MIL-882',
@@ -105,23 +109,24 @@ export function ExcelCsvImporter({
       'Texture Image URL': '',
     };
 
-    const ws = XLSX.utils.json_to_sheet([sampleRow], { header: [...EXCEL_IMPORT_COLUMNS] });
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'WALLDECOR99_Products');
+    try {
+      const blob =
+        format === 'xlsx'
+          ? await buildXlsxBlob(EXCEL_IMPORT_COLUMNS, [sampleRow], 'WALLDECOR99_Products')
+          : new Blob([buildCsvText(EXCEL_IMPORT_COLUMNS, [sampleRow])], {
+              type: 'text/csv;charset=utf-8;',
+            });
 
-    if (format === 'xlsx') {
-      XLSX.writeFile(wb, 'walldecor99-product-import-template.xlsx');
-    } else {
-      const csv = XLSX.utils.sheet_to_csv(ws);
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'walldecor99-product-import-template.csv';
+      a.download = `walldecor99-product-import-template.${format}`;
       a.click();
       URL.revokeObjectURL(url);
+      onToast(`Downloaded 25-column ${format.toUpperCase()} template`);
+    } catch (err) {
+      onToast(`Could not generate template: ${extractFriendlyErrorMessage(err)}`);
     }
-    onToast(`Downloaded 25-column ${format.toUpperCase()} template`);
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -131,22 +136,12 @@ export function ExcelCsvImporter({
     setProgress(null);
     setEditingFailedRows({});
     try {
-      const data = await file.arrayBuffer();
-      const workbook = XLSX.read(data, { type: 'array' });
-      const sheetName = workbook.SheetNames[0];
-      const sheet = workbook.Sheets[sheetName];
-      const jsonRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
-      const headers = jsonRows.length > 0 ? Object.keys(jsonRows[0]) : [];
-      const stringified = jsonRows.map((row) => {
-        const out: Record<string, string> = {};
-        for (const h of headers) out[h] = String(row[h] ?? '');
-        return out;
-      });
+      const { headers, rows } = await parseSpreadsheetFile(file);
       setFileName(file.name);
       setRawHeaders(headers);
-      setRawRows(stringified);
+      setRawRows(rows);
       setColumnMap(autoMapImportColumns(headers));
-      onToast(`Parsed ${stringified.length} row(s) from ${file.name}`);
+      onToast(`Parsed ${rows.length} row(s) from ${file.name}`);
     } catch (err) {
       onToast(`Could not parse file: ${extractFriendlyErrorMessage(err)}`);
     }
@@ -233,7 +228,7 @@ export function ExcelCsvImporter({
       <div className="bg-white rounded-3xl p-5 border border-[#E8E2D8] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8C6D3F]">
-            25-Column SheetJS Importer · Strict Validation · Chunked Commits
+            25-Column Excel &amp; CSV Importer · Strict Validation · Chunked Commits
           </p>
           <h3 className="font-display text-lg font-semibold text-[#292929]">
             Excel (.xlsx) &amp; CSV Bulk Product Import
@@ -264,7 +259,7 @@ export function ExcelCsvImporter({
             Upload Excel / CSV
             <input
               type="file"
-              accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               onChange={handleFileChange}
               className="hidden"
             />

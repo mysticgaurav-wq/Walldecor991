@@ -1,0 +1,109 @@
+name: WALLDECOR99 Firebase Security & Regression CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firebase-security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  security-and-emulator-tests:
+    name: Security Rules, Unit Tests & Build (Isolated demo-walldecor99)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      # Strict emulator-only project ID — NEVER connects to live elevated-passkey-5gtt6
+      FIREBASE_EMULATOR_PROJECT_ID: demo-walldecor99
+      WALLDECOR99_NAMED_DB_ID: ai-studio-walldecor99-a86e6a95-bc03-434c-862b-296e5dae93ce
+      SECURITY_REPORT_DIR: reports/security
+      DISABLE_HMR: "true"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js LTS (24)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Setup Java 21 (Required for Firebase Emulator Suite)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Install Firebase CLI (pinned)
+        run: npm install --global firebase-tools@15.36.0
+
+      - name: Verify runtime toolchains
+        run: |
+          mkdir -p "$SECURITY_REPORT_DIR"
+          node -v
+          npm -v
+          java -version
+          firebase --version
+
+      - name: Dependency security audit (High & Critical gate)
+        run: |
+          npm audit --audit-level=high | tee "$SECURITY_REPORT_DIR/npm-audit.txt"
+
+      - name: TypeScript type check
+        run: |
+          npm run lint | tee "$SECURITY_REPORT_DIR/typecheck.txt"
+
+      - name: Unit & static security tests
+        run: |
+          npm run test:unit | tee "$SECURITY_REPORT_DIR/unit-tests.txt"
+
+      - name: Production bundle build
+        run: |
+          npm run build | tee "$SECURITY_REPORT_DIR/build.txt"
+
+      - name: Firestore (Enterprise Named DB) & Storage Emulator Security Rules Tests
+        run: |
+          # Guardrail: fail fast if live project ID is accidentally referenced
+          if [ "$FIREBASE_EMULATOR_PROJECT_ID" = "elevated-passkey-5gtt6" ]; then
+            echo "ERROR: Refusing to run CI emulator tests against live project ID." >&2
+            exit 1
+          fi
+
+          # Run strictly against isolated demo-walldecor99 using local Enterprise Firestore + Storage emulators
+          set -o pipefail
+          firebase emulators:exec \
+            --project "$FIREBASE_EMULATOR_PROJECT_ID" \
+            --only firestore,storage \
+            "tsx --test tests/security.rules.emulator.test.ts" \
+            2>&1 | tee "$SECURITY_REPORT_DIR/emulator-tests.txt"
+
+      - name: Collect emulator debug logs
+        if: always()
+        run: |
+          mkdir -p "$SECURITY_REPORT_DIR/emulator-logs"
+          for f in firestore-debug.log storage-debug.log ui-debug.log firebase-debug.log; do
+            if [ -f "$f" ]; then
+              cp "$f" "$SECURITY_REPORT_DIR/emulator-logs/$f"
+            fi
+          done
+
+      - name: Upload security test reports and emulator logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: walldecor99-security-reports-${{ github.run_number }}
+          path: |
+            reports/security/
+          retention-days: 14
+          if-no-files-found: warn

@@ -1,10 +1,25 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    // Default-deny safety net
+    // Default-deny global safety net
     match /{allPaths=**} {
       allow read, write: if false;
     }
+
+    // -------------------------------------------------------------------------
+    // Platform Note on Named Firestore Databases in Firebase Storage Rules:
+    // Firebase Cloud Storage Security Rules currently only support cross-service
+    // firestore.exists()/firestore.get() against the `(default)` Firestore database.
+    // Non-default named databases such as
+    // `ai-studio-walldecor99-a86e6a95-bc03-434c-862b-296e5dae93ce` cannot be
+    // addressed directly inside `service firebase.storage`.
+    //
+    // Authorization paths supported here:
+    //  1. Verified bootstrap Super Admin email (aravavin@gmail.com)
+    //  2. Server-minted Firebase Auth custom claims (`role == 'super_admin' | 'staff'`,
+    //     cryptographically signed by Firebase Auth and never client-modifiable)
+    //  3. Optional `(default)` Firestore mirror of `/admins/{uid}` and active `/staff/{uid}`
+    // -------------------------------------------------------------------------
 
     function isSignedIn() {
       return request.auth != null;
@@ -12,6 +27,21 @@ service firebase.storage {
 
     function isVerified() {
       return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string &&
+        id.size() > 0 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidFileName(name) {
+      return name is string &&
+        name.size() > 0 &&
+        name.size() <= 160 &&
+        !name.matches('.*\\.\\..*') &&
+        name.matches('^[a-zA-Z0-9._\\-]+$');
     }
 
     function isSuperAdmin() {
@@ -25,67 +55,86 @@ service firebase.storage {
     function isStaff() {
       return isVerified() && (
         request.auth.token.role == 'staff' ||
-        firestore.exists(/databases/(default)/documents/staff/$(request.auth.uid))
+        (
+          firestore.exists(/databases/(default)/documents/staff/$(request.auth.uid)) &&
+          firestore.get(/databases/(default)/documents/staff/$(request.auth.uid)).data.active == true
+        )
       );
     }
 
     function isAllowedImage() {
-      return request.resource.contentType.matches('image/(jpeg|jpg|png|webp|avif)') &&
+      return request.resource != null &&
+        request.resource.contentType != null &&
+        request.resource.contentType.matches('image/(jpeg|jpg|png|webp|avif)') &&
         request.resource.size > 0 &&
         request.resource.size <= 10 * 1024 * 1024;
     }
 
     function isAllowedPdf() {
-      return request.resource.contentType == 'application/pdf' &&
+      return request.resource != null &&
+        request.resource.contentType == 'application/pdf' &&
         request.resource.size > 0 &&
         request.resource.size <= 25 * 1024 * 1024;
     }
 
     // Publicly readable product assets (originals, thumbnails, preview, lifestyle, seamless textures, closeup, installation)
     match /products/{productId}/{folder}/{fileName} {
-      allow read: if folder in ['original', 'thumbnails', 'textures', 'preview', 'lifestyle', 'closeup', 'installation'];
-      allow write: if (isSuperAdmin() || isStaff()) &&
+      allow read: if isValidId(productId) &&
+        isValidFileName(fileName) &&
+        folder in ['original', 'thumbnails', 'textures', 'preview', 'lifestyle', 'closeup', 'installation'];
+      allow create, update: if isValidId(productId) &&
+        isValidFileName(fileName) &&
+        (isSuperAdmin() || isStaff()) &&
         folder in ['original', 'thumbnails', 'textures', 'preview', 'lifestyle', 'closeup', 'installation'] &&
         isAllowedImage();
+      allow delete: if isValidId(productId) &&
+        isValidFileName(fileName) &&
+        isSuperAdmin();
     }
 
-    // Category, Brand, Banner images — public read, Super Admin write
+    // Category, Brand, Banner images — public read, Super Admin write/delete
     match /categories/{fileName} {
-      allow read: if true;
-      allow write: if isSuperAdmin() && isAllowedImage();
+      allow read: if isValidFileName(fileName);
+      allow create, update: if isValidFileName(fileName) && isSuperAdmin() && isAllowedImage();
+      allow delete: if isValidFileName(fileName) && isSuperAdmin();
     }
 
     match /brands/{fileName} {
-      allow read: if true;
-      allow write: if isSuperAdmin() && isAllowedImage();
+      allow read: if isValidFileName(fileName);
+      allow create, update: if isValidFileName(fileName) && isSuperAdmin() && isAllowedImage();
+      allow delete: if isValidFileName(fileName) && isSuperAdmin();
     }
 
     match /banners/{fileName} {
-      allow read: if true;
-      allow write: if isSuperAdmin() && isAllowedImage();
+      allow read: if isValidFileName(fileName);
+      allow create, update: if isValidFileName(fileName) && isSuperAdmin() && isAllowedImage();
+      allow delete: if isValidFileName(fileName) && isSuperAdmin();
     }
 
     // Public Digital PDF catalogues (ONLY for catalogues explicitly marked public with confirmed rights)
     match /catalogues/{fileName} {
-      allow read: if true;
-      allow write: if isSuperAdmin() && (isAllowedPdf() || isAllowedImage());
+      allow read: if isValidFileName(fileName);
+      allow create, update: if isValidFileName(fileName) && isSuperAdmin() && (isAllowedPdf() || isAllowedImage());
+      allow delete: if isValidFileName(fileName) && isSuperAdmin();
     }
 
     // Strictly Private Supplier Source PDFs — NEVER publicly readable (Admin/Staff ONLY)
     match /private-catalogues/{catalogueId}/{fileName} {
-      allow read: if isSuperAdmin() || isStaff();
-      allow write: if (isSuperAdmin() || isStaff()) && isAllowedPdf();
-      allow delete: if isSuperAdmin();
+      allow read: if isValidId(catalogueId) && isValidFileName(fileName) && (isSuperAdmin() || isStaff());
+      allow create, update: if isValidId(catalogueId) && isValidFileName(fileName) && (isSuperAdmin() || isStaff()) && isAllowedPdf();
+      allow delete: if isValidId(catalogueId) && isValidFileName(fileName) && isSuperAdmin();
     }
 
     // Private customer room photos, projects, and quotation files — strict owner or Super Admin
     match /users/{userId}/{folder}/{fileName} {
-      allow read: if isSignedIn() && (request.auth.uid == userId || isSuperAdmin());
-      allow write: if isVerified() &&
+      allow read: if isValidId(userId) && isValidFileName(fileName) && isSignedIn() && (request.auth.uid == userId || isSuperAdmin());
+      allow create, update: if isValidId(userId) &&
+        isValidFileName(fileName) &&
+        isVerified() &&
         request.auth.uid == userId &&
         folder in ['room-photos', 'projects', 'quotations'] &&
         (isAllowedImage() || (folder == 'quotations' && isAllowedPdf()));
-      allow delete: if isSignedIn() && (request.auth.uid == userId || isSuperAdmin());
+      allow delete: if isValidId(userId) && isValidFileName(fileName) && isSignedIn() && (request.auth.uid == userId || isSuperAdmin());
     }
   }
 }

@@ -3,9 +3,15 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { verifyFirebaseIdToken } from './server/firebaseTokenVerifier.ts';
+import {
+  AuthzError,
+  authorizePrivilegedRequest,
+  createSlidingWindowRateLimiter,
+  isCategoryAuthorized,
+} from './server/firebaseAuthz.ts';
 import {
   GEMINI_PDF_PARSER_MODEL,
+  normalizeCategoryId,
   parseCataloguePageWithGemini,
   resolveSafeExtractedImagePath,
   validateExtractedImageBuffer,
@@ -19,11 +25,15 @@ const IS_PROD = process.env.NODE_ENV === 'production';
 const EXTRACTED_IMAGES_DIR = path.resolve(__dirname, 'public', 'images', 'extracted');
 fs.mkdirSync(EXTRACTED_IMAGES_DIR, { recursive: true });
 
-function extractBearerToken(headerValue: string | undefined): string | null {
-  if (!headerValue || typeof headerValue !== 'string') return null;
-  const match = /^Bearer\s+([^\s]+)$/i.exec(headerValue.trim());
-  return match ? match[1] : null;
-}
+const geminiRateLimiter = createSlidingWindowRateLimiter({
+  maxRequests: 30,
+  windowMs: 60_000,
+});
+
+const assetUploadRateLimiter = createSlidingWindowRateLimiter({
+  maxRequests: 60,
+  windowMs: 60_000,
+});
 
 function classifyGeminiHttpError(err: unknown): { status: number; message: string } {
   const customStatus =
@@ -72,6 +82,9 @@ async function startServer() {
     express.static(EXTRACTED_IMAGES_DIR, {
       maxAge: '7d',
       fallthrough: true,
+      setHeaders: (res) => {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+      },
     })
   );
 
@@ -86,23 +99,40 @@ async function startServer() {
     });
   });
 
-  // Protected Gemini multimodal PDF page parser endpoint
+  // Protected Gemini multimodal PDF page parser endpoint (Admin or Active Staff + Category Check)
   app.post('/api/gemini/parse-pdf-page', async (req, res) => {
-    const token = extractBearerToken(req.headers.authorization);
-    if (!token) {
-      res.status(401).json({ error: 'Authentication required. Sign in to Admin Studio first.' });
-      return;
-    }
-
-    try {
-      await verifyFirebaseIdToken(token);
-    } catch (authErr) {
-      const msg = authErr instanceof Error ? authErr.message : 'Invalid session token.';
-      res.status(401).json({ error: msg });
-      return;
-    }
-
     const body = req.body as Record<string, unknown> | undefined;
+    const context =
+      body && typeof body === 'object' && body.context && typeof body.context === 'object'
+        ? (body.context as Record<string, string | undefined>)
+        : undefined;
+    const requestedCategoryId =
+      typeof context?.defaultCategoryId === 'string' && context.defaultCategoryId.trim()
+        ? normalizeCategoryId(context.defaultCategoryId)
+        : undefined;
+
+    let actor;
+    try {
+      actor = await authorizePrivilegedRequest(req.headers.authorization, {
+        requiredCategoryId: requestedCategoryId,
+        requireExplicitCategoryForScopedStaff: true,
+      });
+    } catch (authErr) {
+      const status = authErr instanceof AuthzError ? authErr.statusCode : 401;
+      const msg = authErr instanceof Error ? authErr.message : 'Unauthorized request.';
+      res.status(status).json({ error: msg });
+      return;
+    }
+
+    const rateCheck = geminiRateLimiter.check(actor.uid);
+    if (!rateCheck.allowed) {
+      res.setHeader('Retry-After', String(rateCheck.retryAfterSeconds));
+      res.status(429).json({
+        error: `Rate limit reached. Retry after ${rateCheck.retryAfterSeconds}s.`,
+      });
+      return;
+    }
+
     if (!body || typeof body !== 'object') {
       res.status(400).json({ error: 'Request body must be a JSON object.' });
       return;
@@ -112,10 +142,6 @@ async function startServer() {
     const imageBase64 = typeof body.imageBase64 === 'string' ? body.imageBase64 : '';
     const mimeType = typeof body.mimeType === 'string' ? body.mimeType : '';
     const pageText = typeof body.pageText === 'string' ? body.pageText : '';
-    const context =
-      body.context && typeof body.context === 'object'
-        ? (body.context as Record<string, string | undefined>)
-        : undefined;
 
     if (!Number.isFinite(pageNumber) || pageNumber < 1 || pageNumber > 5000) {
       res.status(400).json({ error: 'Invalid pageNumber (must be between 1 and 5000).' });
@@ -134,6 +160,14 @@ async function startServer() {
         pageText,
         context,
       });
+
+      // Enforce staff category restrictions on extracted product items as well
+      if (actor.role === 'staff' && actor.assignedCategories.length > 0) {
+        result.products = result.products.filter((item) =>
+          isCategoryAuthorized(actor, item.categoryId, true)
+        );
+      }
+
       res.json(result);
     } catch (err) {
       const { status, message } = classifyGeminiHttpError(err);
@@ -141,23 +175,36 @@ async function startServer() {
     }
   });
 
-  // Protected extracted image asset persistence endpoint (fallback when Firebase Storage bucket requires billing)
+  // Protected extracted image asset persistence endpoint (Admin or Active Staff + Category Check)
   app.post('/api/assets/save-extracted-image', async (req, res) => {
-    const token = extractBearerToken(req.headers.authorization);
-    if (!token) {
-      res.status(401).json({ error: 'Authentication required. Sign in to Admin Studio first.' });
-      return;
-    }
-
-    try {
-      await verifyFirebaseIdToken(token);
-    } catch (authErr) {
-      const msg = authErr instanceof Error ? authErr.message : 'Invalid session token.';
-      res.status(401).json({ error: msg });
-      return;
-    }
-
     const body = req.body as Record<string, unknown> | undefined;
+    const requestedCategoryId =
+      typeof body?.categoryId === 'string' && body.categoryId.trim()
+        ? normalizeCategoryId(body.categoryId)
+        : undefined;
+
+    let actor;
+    try {
+      actor = await authorizePrivilegedRequest(req.headers.authorization, {
+        requiredCategoryId: requestedCategoryId,
+        requireExplicitCategoryForScopedStaff: true,
+      });
+    } catch (authErr) {
+      const status = authErr instanceof AuthzError ? authErr.statusCode : 401;
+      const msg = authErr instanceof Error ? authErr.message : 'Unauthorized request.';
+      res.status(status).json({ error: msg });
+      return;
+    }
+
+    const rateCheck = assetUploadRateLimiter.check(actor.uid);
+    if (!rateCheck.allowed) {
+      res.setHeader('Retry-After', String(rateCheck.retryAfterSeconds));
+      res.status(429).json({
+        error: `Upload rate limit reached. Retry after ${rateCheck.retryAfterSeconds}s.`,
+      });
+      return;
+    }
+
     const slug = typeof body?.slug === 'string' ? body.slug : 'design';
     const mimeType = typeof body?.mimeType === 'string' ? body.mimeType : '';
     const imageBase64 = typeof body?.imageBase64 === 'string' ? body.imageBase64 : '';
@@ -186,11 +233,71 @@ async function startServer() {
 
   // Mount Vite dev server in development or static dist/ bundle in production
   if (!IS_PROD) {
+    const isHostedPreview =
+      process.env.DISABLE_HMR === 'true' ||
+      Boolean(process.env.K_SERVICE) ||
+      Boolean(process.env.APP_URL && process.env.APP_URL.includes('.run.app'));
+    const hmrEnabled = process.env.FORCE_HMR === 'true' ? true : !isHostedPreview;
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: hmrEnabled,
+        ws: hmrEnabled ? undefined : false,
+        watch: hmrEnabled ? {} : null,
+      },
       appType: 'spa',
     });
+    if (!hmrEnabled) {
+      // In AI Studio / Cloud Run hosted preview, Vite still injects /@vite/client
+      // even with server.hmr: false & server.ws: false, which triggers a failing
+      // ws://localhost:24678 connection. Serve a lightweight no-op HMR shim only
+      // when HMR is disabled so CSS injection works without opening WebSockets.
+      app.get('/@vite/client', (_req, res) => {
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.send(`const sheetsMap = new Map();
+export function updateStyle(id, content) {
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement('style');
+    style.setAttribute('type', 'text/css');
+    style.setAttribute('data-vite-dev-id', id);
+    document.head.appendChild(style);
+    sheetsMap.set(id, style);
+  }
+  style.textContent = content;
+}
+export function removeStyle(id) {
+  const style = sheetsMap.get(id);
+  if (style) {
+    document.head.removeChild(style);
+    sheetsMap.delete(id);
+  }
+}
+export function createHotContext() {
+  return {
+    data: {},
+    accept() {},
+    acceptExports() {},
+    dispose() {},
+    prune() {},
+    invalidate() {},
+    on() {},
+    off() {},
+    send() {},
+  };
+}
+export function injectQuery(url, queryToInject) {
+  if (!url.startsWith('.') && !url.startsWith('/')) return url;
+  const pathname = url.replace(/[?#].*$/, '');
+  const { search, hash } = new URL(url, 'http://localhost');
+  return pathname + '?' + queryToInject + (search ? '&' + search.slice(1) : '') + hash;
+}
+export class ErrorOverlay extends HTMLElement {}
+`);
+      });
+    }
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');

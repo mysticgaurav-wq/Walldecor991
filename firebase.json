@@ -1,10 +1,26 @@
 {
   "firestore": {
     "database": "ai-studio-walldecor99-a86e6a95-bc03-434c-862b-296e5dae93ce",
+    "edition": "enterprise",
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
   },
   "storage": {
     "rules": "storage.rules"
+  },
+  "emulators": {
+    "firestore": {
+      "host": "127.0.0.1",
+      "port": 8080,
+      "edition": "enterprise"
+    },
+    "storage": {
+      "host": "127.0.0.1",
+      "port": 9199
+    },
+    "ui": {
+      "enabled": false
+    },
+    "singleProjectMode": true
   }
 }

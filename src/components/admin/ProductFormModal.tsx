@@ -7,7 +7,7 @@ import { fetchProductCommercial, saveProductCommercial } from '../../firebase/fi
 import { allocateSkuBatchTransactional } from '../../firebase/catalogueImportService';
 import { classifyStorageError, uploadProductImagePair } from '../../firebase/storageService';
 import { extractFriendlyErrorMessage } from '../../firebase/errorHandler';
-import { CATEGORY_ATTRIBUTE_TEMPLATES } from '../../utils/catalogueImportEngine';
+import { CATEGORY_ATTRIBUTE_TEMPLATES, EXTRA_PUBLIC_ATTRIBUTE_OPTIONS } from '../../utils/catalogueImportEngine';
 
 interface ProductFormModalProps {
   open: boolean;
@@ -924,13 +924,19 @@ export function ProductFormModal({ open, editingProduct, onClose }: ProductFormM
                     ))}
                 </div>
                 <div className="flex gap-2">
-                  <input
-                    type="text"
+                  <select
                     value={customAttrKey}
                     onChange={(e) => setCustomAttrKey(e.target.value)}
-                    placeholder="Custom attribute name"
+                    aria-label="Specification attribute"
                     className="flex-1 h-8 px-2.5 rounded-lg border border-[#292929]/15 bg-white text-xs"
-                  />
+                  >
+                    <option value="">Select public specification...</option>
+                    {EXTRA_PUBLIC_ATTRIBUTE_OPTIONS.map((opt) => (
+                      <option key={opt.key} value={opt.key}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
                   <input
                     type="text"
                     value={customAttrVal}

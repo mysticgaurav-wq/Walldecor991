@@ -75,18 +75,269 @@ service cloud.firestore {
       return !(key in data) || data[key] is bool;
     }
 
+    function isSafeUrlValue(val, maxLen) {
+      return val is string &&
+        val.size() <= maxLen &&
+        !val.matches('(?i)^\\s*(data|javascript|vbscript|file|blob):.*') &&
+        (val == '' || val.matches('^https://.+') || val.matches('^/[^/].*'));
+    }
+
     function isOptUrl(data, key, maxLen) {
-      return !(key in data) || (
-        data[key] is string &&
-        data[key].size() <= maxLen &&
-        !data[key].matches('^data:.*')
+      return !(key in data) || isSafeUrlValue(data[key], maxLen);
+    }
+
+    function isRequiredSafeUrl(val, maxLen) {
+      return val is string && val.size() >= 1 && isSafeUrlValue(val, maxLen);
+    }
+
+    function isSafeStringItem(val, maxItemLen) {
+      return val is string &&
+        val.size() <= maxItemLen &&
+        !val.matches('(?i)^\\s*(data|javascript|vbscript|file|blob):.*');
+    }
+
+    function isSafeUrlList10(listVal) {
+      return listVal is list &&
+        listVal.size() <= 10 &&
+        (listVal.size() < 1 || isSafeUrlValue(listVal[0], 600)) &&
+        (listVal.size() < 2 || isSafeUrlValue(listVal[1], 600)) &&
+        (listVal.size() < 3 || isSafeUrlValue(listVal[2], 600)) &&
+        (listVal.size() < 4 || isSafeUrlValue(listVal[3], 600)) &&
+        (listVal.size() < 5 || isSafeUrlValue(listVal[4], 600)) &&
+        (listVal.size() < 6 || isSafeUrlValue(listVal[5], 600)) &&
+        (listVal.size() < 7 || isSafeUrlValue(listVal[6], 600)) &&
+        (listVal.size() < 8 || isSafeUrlValue(listVal[7], 600)) &&
+        (listVal.size() < 9 || isSafeUrlValue(listVal[8], 600)) &&
+        (listVal.size() < 10 || isSafeUrlValue(listVal[9], 600));
+    }
+
+    function isBoundedStringList12(listVal, maxLen, maxItemLen) {
+      return listVal is list &&
+        listVal.size() <= maxLen &&
+        listVal.size() <= 12 &&
+        (listVal.size() < 1 || isSafeStringItem(listVal[0], maxItemLen)) &&
+        (listVal.size() < 2 || isSafeStringItem(listVal[1], maxItemLen)) &&
+        (listVal.size() < 3 || isSafeStringItem(listVal[2], maxItemLen)) &&
+        (listVal.size() < 4 || isSafeStringItem(listVal[3], maxItemLen)) &&
+        (listVal.size() < 5 || isSafeStringItem(listVal[4], maxItemLen)) &&
+        (listVal.size() < 6 || isSafeStringItem(listVal[5], maxItemLen)) &&
+        (listVal.size() < 7 || isSafeStringItem(listVal[6], maxItemLen)) &&
+        (listVal.size() < 8 || isSafeStringItem(listVal[7], maxItemLen)) &&
+        (listVal.size() < 9 || isSafeStringItem(listVal[8], maxItemLen)) &&
+        (listVal.size() < 10 || isSafeStringItem(listVal[9], maxItemLen)) &&
+        (listVal.size() < 11 || isSafeStringItem(listVal[10], maxItemLen)) &&
+        (listVal.size() < 12 || isSafeStringItem(listVal[11], maxItemLen));
+    }
+
+    function isBoundedIdList20(listVal, maxLen) {
+      return listVal is list &&
+        listVal.size() <= maxLen &&
+        listVal.size() <= 20 &&
+        (listVal.size() < 1 || isValidId(listVal[0])) &&
+        (listVal.size() < 2 || isValidId(listVal[1])) &&
+        (listVal.size() < 3 || isValidId(listVal[2])) &&
+        (listVal.size() < 4 || isValidId(listVal[3])) &&
+        (listVal.size() < 5 || isValidId(listVal[4])) &&
+        (listVal.size() < 6 || isValidId(listVal[5])) &&
+        (listVal.size() < 7 || isValidId(listVal[6])) &&
+        (listVal.size() < 8 || isValidId(listVal[7])) &&
+        (listVal.size() < 9 || isValidId(listVal[8])) &&
+        (listVal.size() < 10 || isValidId(listVal[9])) &&
+        (listVal.size() < 11 || isValidId(listVal[10])) &&
+        (listVal.size() < 12 || isValidId(listVal[11])) &&
+        (listVal.size() < 13 || isValidId(listVal[12])) &&
+        (listVal.size() < 14 || isValidId(listVal[13])) &&
+        (listVal.size() < 15 || isValidId(listVal[14])) &&
+        (listVal.size() < 16 || isValidId(listVal[15])) &&
+        (listVal.size() < 17 || isValidId(listVal[16])) &&
+        (listVal.size() < 18 || isValidId(listVal[17])) &&
+        (listVal.size() < 19 || isValidId(listVal[18])) &&
+        (listVal.size() < 20 || isValidId(listVal[19]));
+    }
+
+    function isBoundedStringList30(listVal, maxLen, maxItemLen) {
+      return listVal is list &&
+        listVal.size() <= maxLen &&
+        listVal.size() <= 30 &&
+        (listVal.size() < 1 || isSafeStringItem(listVal[0], maxItemLen)) &&
+        (listVal.size() < 2 || isSafeStringItem(listVal[1], maxItemLen)) &&
+        (listVal.size() < 3 || isSafeStringItem(listVal[2], maxItemLen)) &&
+        (listVal.size() < 4 || isSafeStringItem(listVal[3], maxItemLen)) &&
+        (listVal.size() < 5 || isSafeStringItem(listVal[4], maxItemLen)) &&
+        (listVal.size() < 6 || isSafeStringItem(listVal[5], maxItemLen)) &&
+        (listVal.size() < 7 || isSafeStringItem(listVal[6], maxItemLen)) &&
+        (listVal.size() < 8 || isSafeStringItem(listVal[7], maxItemLen)) &&
+        (listVal.size() < 9 || isSafeStringItem(listVal[8], maxItemLen)) &&
+        (listVal.size() < 10 || isSafeStringItem(listVal[9], maxItemLen)) &&
+        (listVal.size() < 11 || isSafeStringItem(listVal[10], maxItemLen)) &&
+        (listVal.size() < 12 || isSafeStringItem(listVal[11], maxItemLen)) &&
+        (listVal.size() < 13 || isSafeStringItem(listVal[12], maxItemLen)) &&
+        (listVal.size() < 14 || isSafeStringItem(listVal[13], maxItemLen)) &&
+        (listVal.size() < 15 || isSafeStringItem(listVal[14], maxItemLen)) &&
+        (listVal.size() < 16 || isSafeStringItem(listVal[15], maxItemLen)) &&
+        (listVal.size() < 17 || isSafeStringItem(listVal[16], maxItemLen)) &&
+        (listVal.size() < 18 || isSafeStringItem(listVal[17], maxItemLen)) &&
+        (listVal.size() < 19 || isSafeStringItem(listVal[18], maxItemLen)) &&
+        (listVal.size() < 20 || isSafeStringItem(listVal[19], maxItemLen)) &&
+        (listVal.size() < 21 || isSafeStringItem(listVal[20], maxItemLen)) &&
+        (listVal.size() < 22 || isSafeStringItem(listVal[21], maxItemLen)) &&
+        (listVal.size() < 23 || isSafeStringItem(listVal[22], maxItemLen)) &&
+        (listVal.size() < 24 || isSafeStringItem(listVal[23], maxItemLen)) &&
+        (listVal.size() < 25 || isSafeStringItem(listVal[24], maxItemLen)) &&
+        (listVal.size() < 26 || isSafeStringItem(listVal[25], maxItemLen)) &&
+        (listVal.size() < 27 || isSafeStringItem(listVal[26], maxItemLen)) &&
+        (listVal.size() < 28 || isSafeStringItem(listVal[27], maxItemLen)) &&
+        (listVal.size() < 29 || isSafeStringItem(listVal[28], maxItemLen)) &&
+        (listVal.size() < 30 || isSafeStringItem(listVal[29], maxItemLen));
+    }
+
+    function isValidColorOption(m) {
+      return m is map &&
+        m.size() >= 1 &&
+        m.size() <= 3 &&
+        m.keys().hasOnly(['name', 'hex', 'image']) &&
+        isOptString(m, 'name', 60) &&
+        isOptString(m, 'hex', 20) &&
+        isOptUrl(m, 'image', 600);
+    }
+
+    function isValidColorList12(listVal) {
+      return listVal is list &&
+        listVal.size() <= 12 &&
+        (listVal.size() < 1 || isValidColorOption(listVal[0])) &&
+        (listVal.size() < 2 || isValidColorOption(listVal[1])) &&
+        (listVal.size() < 3 || isValidColorOption(listVal[2])) &&
+        (listVal.size() < 4 || isValidColorOption(listVal[3])) &&
+        (listVal.size() < 5 || isValidColorOption(listVal[4])) &&
+        (listVal.size() < 6 || isValidColorOption(listVal[5])) &&
+        (listVal.size() < 7 || isValidColorOption(listVal[6])) &&
+        (listVal.size() < 8 || isValidColorOption(listVal[7])) &&
+        (listVal.size() < 9 || isValidColorOption(listVal[8])) &&
+        (listVal.size() < 10 || isValidColorOption(listVal[9])) &&
+        (listVal.size() < 11 || isValidColorOption(listVal[10])) &&
+        (listVal.size() < 12 || isValidColorOption(listVal[11]));
+    }
+
+    function isStringList(listVal, maxLen, maxItemLen) {
+      return listVal is list &&
+        listVal.size() <= maxLen &&
+        (listVal.size() < 1 || isSafeStringItem(listVal[0], maxItemLen)) &&
+        (listVal.size() < 2 || isSafeStringItem(listVal[1], maxItemLen)) &&
+        (listVal.size() < 3 || isSafeStringItem(listVal[2], maxItemLen)) &&
+        (listVal.size() < 4 || isSafeStringItem(listVal[3], maxItemLen)) &&
+        (listVal.size() < 5 || isSafeStringItem(listVal[4], maxItemLen)) &&
+        (listVal.size() == 0 || isSafeStringItem(listVal[listVal.size() - 1], maxItemLen));
+    }
+
+    function isValidCropCoordinates(m) {
+      return m is map &&
+        m.size() <= 8 &&
+        m.keys().hasOnly(['x', 'y', 'width', 'height', 'ymin', 'xmin', 'ymax', 'xmax']) &&
+        isOptNumber(m, 'x', 0, 10000) &&
+        isOptNumber(m, 'y', 0, 10000) &&
+        isOptNumber(m, 'width', 0, 10000) &&
+        isOptNumber(m, 'height', 0, 10000) &&
+        isOptNumber(m, 'ymin', 0, 10000) &&
+        isOptNumber(m, 'xmin', 0, 10000) &&
+        isOptNumber(m, 'ymax', 0, 10000) &&
+        isOptNumber(m, 'xmax', 0, 10000);
+    }
+
+    function isValidMediaGallery(m) {
+      return m is map &&
+        m.size() <= 8 &&
+        m.keys().hasOnly([
+          'original', 'thumbnail', 'preview', 'lifestyle',
+          'texture', 'closeup', 'installation', 'textureApprovedForVisualizer'
+        ]) &&
+        isOptUrl(m, 'original', 600) &&
+        isOptUrl(m, 'thumbnail', 600) &&
+        isOptUrl(m, 'preview', 600) &&
+        isOptUrl(m, 'lifestyle', 600) &&
+        isOptUrl(m, 'texture', 600) &&
+        isOptUrl(m, 'closeup', 600) &&
+        isOptUrl(m, 'installation', 600) &&
+        isOptBool(m, 'textureApprovedForVisualizer');
+    }
+
+    function isOptAttrScalar(m, key) {
+      return !(key in m) || (
+        (m[key] is string &&
+          m[key].size() <= 120 &&
+          !m[key].matches('(?i)^\\s*(data|javascript|vbscript|file|blob):.*')) ||
+        (m[key] is number && m[key] >= -100000 && m[key] <= 1000000) ||
+        m[key] is bool
       );
     }
 
-    function isStringList(listVal, maxLen) {
-      return listVal is list &&
-        listVal.size() <= maxLen &&
-        (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 600 && !listVal[0].matches('^data:.*')));
+    function isValidProductAttributes(m) {
+      return m is map &&
+        m.size() <= 25 &&
+        m.keys().hasOnly([
+          // Wallpaper & Customized Wallpaper specs
+          'rollWidth', 'rollLength', 'coveragePerRollSqFt', 'patternRepeat',
+          'washability', 'backingType', 'surfaceMaterial', 'seamType',
+          // Wall Panels & Fluted Panels specs
+          'panelWidth', 'panelHeight', 'thicknessMm', 'coreMaterial',
+          'finishType', 'waterproof', 'fireRetardant',
+          // Flooring specs
+          'plankSize', 'wearLayerMm', 'boxCoverageSqFt', 'installationSystem',
+          // Blinds specs
+          'blindType', 'fabricType', 'opacity', 'controlType', 'customSizingSupported',
+          // UV Marble Sheets specs
+          'sheetSize', 'bookmatchSupport',
+          // Glass Film specs
+          'filmType', 'privacyLevel', 'uvRejectionPercent',
+          // Artificial Grass specs
+          'pileHeightMm', 'densityStitches', 'uvResistant', 'drainageSupport',
+          // Standard public architectural specs
+          'acousticRating', 'warrantyYears', 'washable', 'installationType',
+          'ecoFriendly', 'stainResistant', 'scratchResistant', 'antiSlipRating',
+          'fireRating', 'weightGsm'
+        ]) &&
+        isOptAttrScalar(m, 'rollWidth') &&
+        isOptAttrScalar(m, 'rollLength') &&
+        isOptAttrScalar(m, 'coveragePerRollSqFt') &&
+        isOptAttrScalar(m, 'patternRepeat') &&
+        isOptAttrScalar(m, 'washability') &&
+        isOptAttrScalar(m, 'backingType') &&
+        isOptAttrScalar(m, 'surfaceMaterial') &&
+        isOptAttrScalar(m, 'seamType') &&
+        isOptAttrScalar(m, 'panelWidth') &&
+        isOptAttrScalar(m, 'panelHeight') &&
+        isOptAttrScalar(m, 'thicknessMm') &&
+        isOptAttrScalar(m, 'coreMaterial') &&
+        isOptAttrScalar(m, 'finishType') &&
+        isOptAttrScalar(m, 'waterproof') &&
+        isOptAttrScalar(m, 'fireRetardant') &&
+        isOptAttrScalar(m, 'plankSize') &&
+        isOptAttrScalar(m, 'wearLayerMm') &&
+        isOptAttrScalar(m, 'boxCoverageSqFt') &&
+        isOptAttrScalar(m, 'installationSystem') &&
+        isOptAttrScalar(m, 'blindType') &&
+        isOptAttrScalar(m, 'fabricType') &&
+        isOptAttrScalar(m, 'opacity') &&
+        isOptAttrScalar(m, 'controlType') &&
+        isOptAttrScalar(m, 'customSizingSupported') &&
+        isOptAttrScalar(m, 'sheetSize') &&
+        isOptAttrScalar(m, 'bookmatchSupport') &&
+        isOptAttrScalar(m, 'filmType') &&
+        isOptAttrScalar(m, 'privacyLevel') &&
+        isOptAttrScalar(m, 'uvRejectionPercent') &&
+        isOptAttrScalar(m, 'pileHeightMm') &&
+        isOptAttrScalar(m, 'densityStitches') &&
+        isOptAttrScalar(m, 'uvResistant') &&
+        isOptAttrScalar(m, 'drainageSupport') &&
+        isOptAttrScalar(m, 'acousticRating') &&
+        isOptAttrScalar(m, 'warrantyYears') &&
+        isOptAttrScalar(m, 'washable') &&
+        isOptAttrScalar(m, 'installationType') &&
+        isOptAttrScalar(m, 'ecoFriendly') &&
+        isOptAttrScalar(m, 'stainResistant') &&
+        isOptAttrScalar(m, 'scratchResistant') &&
+        isOptAttrScalar(m, 'antiSlipRating') &&
+        isOptAttrScalar(m, 'fireRating') &&
+        isOptAttrScalar(m, 'weightGsm');
     }
 
     // =========================================================================
@@ -105,7 +356,7 @@ service cloud.firestore {
         isOptString(data, 'city', 80) &&
         (!('customerType' in data) || data.customerType in ['Homeowner', 'Interior Designer', 'Architect', 'Contractor']) &&
         data.role in ['customer', 'staff', 'super_admin'] &&
-        isOptString(data, 'photoURL', 500) &&
+        isOptUrl(data, 'photoURL', 500) &&
         (!('preferredLanguage' in data) || data.preferredLanguage in ['en', 'hi']) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -127,7 +378,7 @@ service cloud.firestore {
         isValidId(data.uid) &&
         data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
         isOptString(data, 'displayName', 120) &&
-        (!('assignedCategories' in data) || isStringList(data.assignedCategories, 20)) &&
+        (!('assignedCategories' in data) || isBoundedIdList20(data.assignedCategories, 20)) &&
         data.active is bool &&
         isValidId(data.grantedBy) &&
         data.createdAt is timestamp &&
@@ -169,12 +420,12 @@ service cloud.firestore {
         isOptString(data, 'description', 2000) &&
         data.material is string && data.material.size() >= 1 && data.material.size() <= 140 &&
         isOptString(data, 'color', 80) &&
-        (!('colors' in data) || (data.colors is list && data.colors.size() <= 12 && (data.colors.size() == 0 || data.colors[0] is map))) &&
+        (!('colors' in data) || isValidColorList12(data.colors)) &&
         isOptString(data, 'design', 120) &&
         isOptString(data, 'texture', 100) &&
         isOptString(data, 'style', 100) &&
-        (!('styleTags' in data) || isStringList(data.styleTags, 12)) &&
-        (!('rooms' in data) || isStringList(data.rooms, 10)) &&
+        (!('styleTags' in data) || isBoundedStringList12(data.styleTags, 12, 80)) &&
+        (!('rooms' in data) || isBoundedStringList12(data.rooms, 10, 80)) &&
         isOptString(data, 'width', 60) &&
         isOptString(data, 'height', 60) &&
         isOptString(data, 'thickness', 60) &&
@@ -187,7 +438,7 @@ service cloud.firestore {
         isOptNumber(data, 'discountPercent', 0, 95) &&
         data.availability in ['In Stock', 'Low Stock', 'Made to Order', 'Out of Stock'] &&
         isOptUrl(data, 'mainImage', 600) &&
-        (!('images' in data) || isStringList(data.images, 10)) &&
+        (!('images' in data) || isSafeUrlList10(data.images)) &&
         isOptUrl(data, 'thumbnailImage', 600) &&
         isOptUrl(data, 'visualizerTextureImage', 600) &&
         isOptString(data, 'installationInfo', 1500) &&
@@ -197,13 +448,13 @@ service cloud.firestore {
         data.published is bool &&
         data.archived is bool &&
         isOptBool(data, 'isDemoData') &&
-        (!('searchKeywords' in data) || isStringList(data.searchKeywords, 30)) &&
-        (!('attributes' in data) || data.attributes is map) &&
+        (!('searchKeywords' in data) || isBoundedStringList30(data.searchKeywords, 30, 80)) &&
+        (!('attributes' in data) || isValidProductAttributes(data.attributes)) &&
         isOptString(data, 'supplierSku', 60) &&
         isOptString(data, 'sourceCatalogueId', 80) &&
         isOptNumber(data, 'sourcePageNumber', 0, 5000) &&
-        (!('cropCoordinates' in data) || data.cropCoordinates is map) &&
-        (!('mediaGallery' in data) || data.mediaGallery is map) &&
+        (!('cropCoordinates' in data) || isValidCropCoordinates(data.cropCoordinates)) &&
+        (!('mediaGallery' in data) || isValidMediaGallery(data.mediaGallery)) &&
         isOptString(data, 'imageFingerprint', 120) &&
         isOptBool(data, 'rightsConfirmed') &&
         data.createdAt is timestamp &&
@@ -214,7 +465,8 @@ service cloud.firestore {
       return data.keys().hasAll(['productId', 'supplierName', 'purchasePrice', 'updatedAt']) &&
         data.keys().hasOnly([
           'productId', 'supplierName', 'supplierCode', 'supplierContact',
-          'purchasePrice', 'profitMarginPercent', 'minOrderQty', 'internalNotes', 'updatedAt'
+          'purchasePrice', 'profitMarginPercent', 'dealerPrice', 'distributorPrice',
+          'minOrderQty', 'internalNotes', 'updatedAt'
         ]) &&
         isValidId(data.productId) &&
         data.supplierName is string && data.supplierName.size() >= 1 && data.supplierName.size() <= 140 &&
@@ -222,6 +474,8 @@ service cloud.firestore {
         isOptString(data, 'supplierContact', 120) &&
         data.purchasePrice is number && data.purchasePrice >= 0 && data.purchasePrice <= 10000000 &&
         isOptNumber(data, 'profitMarginPercent', -100, 1000) &&
+        isOptNumber(data, 'dealerPrice', 0, 10000000) &&
+        isOptNumber(data, 'distributorPrice', 0, 10000000) &&
         isOptNumber(data, 'minOrderQty', 0, 100000) &&
         isOptString(data, 'internalNotes', 1000) &&
         data.updatedAt is timestamp;
@@ -235,7 +489,7 @@ service cloud.firestore {
         data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
         isOptString(data, 'nameHi', 100) &&
         isOptString(data, 'shortDesc', 240) &&
-        data.iconImage is string && data.iconImage.size() <= 600 &&
+        isSafeUrlValue(data.iconImage, 600) &&
         data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
         isOptBool(data, 'isDemoData') &&
         data.createdAt is timestamp &&
@@ -260,7 +514,7 @@ service cloud.firestore {
         data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
         data.origin is string && data.origin.size() >= 1 && data.origin.size() <= 80 &&
         isOptString(data, 'specialty', 180) &&
-        isOptString(data, 'logoImage', 600) &&
+        isOptUrl(data, 'logoImage', 600) &&
         isOptBool(data, 'isDemoData') &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -273,7 +527,7 @@ service cloud.firestore {
         data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
         data.season is string && data.season.size() >= 1 && data.season.size() <= 80 &&
         isOptString(data, 'description', 400) &&
-        isOptString(data, 'coverImage', 600) &&
+        isOptUrl(data, 'coverImage', 600) &&
         isOptBool(data, 'isDemoData') &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -321,7 +575,7 @@ service cloud.firestore {
         isOptString(data, 'eyebrow', 100) &&
         data.headline is string && data.headline.size() >= 2 && data.headline.size() <= 120 &&
         isOptString(data, 'sub', 200) &&
-        data.image is string && data.image.size() >= 1 && data.image.size() <= 600 &&
+        isRequiredSafeUrl(data.image, 600) &&
         isOptString(data, 'targetCategory', 80) &&
         data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 100 &&
         data.active is bool &&
@@ -407,7 +661,7 @@ service cloud.firestore {
         data.customerPhone is string && data.customerPhone.size() >= 5 && data.customerPhone.size() <= 32 &&
         data.projectTitle is string && data.projectTitle.size() >= 1 && data.projectTitle.size() <= 160 &&
         isOptString(data, 'projectAddress', 240) &&
-        data.items is list && data.items.size() > 0 && data.items.size() <= 30 && data.items[0] is map &&
+        data.items is list && data.items.size() > 0 && data.items.size() <= 30 && data.items[0] is map && data.items[data.items.size() - 1] is map &&
         isOptBool(data, 'includeInstallation') &&
         isOptNumber(data, 'installationRatePercent', 0, 100) &&
         isOptNumber(data, 'gstPercent', 0, 50) &&
@@ -525,8 +779,8 @@ service cloud.firestore {
         isOptString(data, 'state', 80) &&
         isOptString(data, 'address', 400) &&
         isOptString(data, 'gstNumber', 32) &&
-        (!('productCategories' in data) || isStringList(data.productCategories, 20)) &&
-        (!('brandsSupplied' in data) || isStringList(data.brandsSupplied, 30)) &&
+        (!('productCategories' in data) || isBoundedIdList20(data.productCategories, 20)) &&
+        (!('brandsSupplied' in data) || isBoundedStringList30(data.brandsSupplied, 30, 100)) &&
         isOptNumber(data, 'leadTimeDays', 0, 365) &&
         isOptString(data, 'paymentTerms', 180) &&
         isOptString(data, 'notes', 1000) &&
@@ -541,7 +795,7 @@ service cloud.firestore {
           'productId', 'supplierId', 'supplierName', 'supplierSku', 'purchasePrice',
           'freightCost', 'handlingCost', 'installationLabor', 'additionalCost',
           'landedCost', 'markupPercent', 'grossMarginPercent', 'dealerPrice',
-          'retailPrice', 'internalNotes', 'updatedAt'
+          'distributorPrice', 'retailPrice', 'internalNotes', 'updatedAt'
         ]) &&
         isValidId(data.productId) &&
         isOptString(data, 'supplierId', 128) &&
@@ -556,6 +810,7 @@ service cloud.firestore {
         isOptNumber(data, 'markupPercent', 0, 1000) &&
         isOptNumber(data, 'grossMarginPercent', -100, 99.9) &&
         isOptNumber(data, 'dealerPrice', 0, 10000000) &&
+        isOptNumber(data, 'distributorPrice', 0, 10000000) &&
         isOptNumber(data, 'retailPrice', 0, 10000000) &&
         isOptString(data, 'internalNotes', 1000) &&
         data.updatedAt is timestamp;
@@ -570,9 +825,9 @@ service cloud.firestore {
         isValidId(data.id) &&
         isValidId(data.catalogueId) &&
         data.pageNumber is number && data.pageNumber >= 1 && data.pageNumber <= 5000 &&
-        (!('detectedCodes' in data) || isStringList(data.detectedCodes, 40)) &&
+        (!('detectedCodes' in data) || isStringList(data.detectedCodes, 40, 80)) &&
         isOptString(data, 'extractedTextSnippet', 1000) &&
-        (!('cropRegions' in data) || (data.cropRegions is list && data.cropRegions.size() <= 30)) &&
+        (!('cropRegions' in data) || (data.cropRegions is list && data.cropRegions.size() <= 30 && (data.cropRegions.size() == 0 || (data.cropRegions[0] is map && data.cropRegions[data.cropRegions.size() - 1] is map)))) &&
         data.processed is bool &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -595,7 +850,7 @@ service cloud.firestore {
         isOptString(data, 'sourceCatalogueId', 128) &&
         isOptString(data, 'sourceCatalogueName', 140) &&
         isOptNumber(data, 'sourcePageNumber', 0, 5000) &&
-        (!('cropCoordinates' in data) || data.cropCoordinates is map) &&
+        (!('cropCoordinates' in data) || isValidCropCoordinates(data.cropCoordinates)) &&
         isOptString(data, 'code', 40) &&
         isOptString(data, 'supplierSku', 60) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 180 &&
@@ -617,13 +872,13 @@ service cloud.firestore {
         (!('mrp' in data) || data.mrp == null || (data.mrp is number && data.mrp >= 0 && data.mrp <= 10000000)) &&
         data.availability in ['In Stock', 'Low Stock', 'Made to Order', 'Out of Stock'] &&
         isOptUrl(data, 'mainImage', 600) &&
-        (!('mediaGallery' in data) || data.mediaGallery is map) &&
+        (!('mediaGallery' in data) || isValidMediaGallery(data.mediaGallery)) &&
         isOptString(data, 'imageFingerprint', 120) &&
         isOptString(data, 'description', 2000) &&
-        (!('rooms' in data) || isStringList(data.rooms, 10)) &&
-        (!('styleTags' in data) || isStringList(data.styleTags, 12)) &&
-        (!('attributes' in data) || data.attributes is map) &&
-        (!('validationFlags' in data) || isStringList(data.validationFlags, 25)) &&
+        (!('rooms' in data) || isBoundedStringList12(data.rooms, 10, 80)) &&
+        (!('styleTags' in data) || isBoundedStringList12(data.styleTags, 12, 80)) &&
+        (!('attributes' in data) || isValidProductAttributes(data.attributes)) &&
+        (!('validationFlags' in data) || isBoundedStringList30(data.validationFlags, 25, 160)) &&
         data.status in ['draft', 'approved', 'rejected', 'published'] &&
         isOptBool(data, 'rightsConfirmed') &&
         data.createdAt is timestamp &&
@@ -654,7 +909,7 @@ service cloud.firestore {
         isOptNumber(data, 'failedCount', 0, 100000) &&
         isOptNumber(data, 'skippedCount', 0, 100000) &&
         isOptNumber(data, 'checkpointIndex', 0, 100000) &&
-        (!('createdProductIds' in data) || isStringList(data.createdProductIds, 500)) &&
+        (!('createdProductIds' in data) || isStringList(data.createdProductIds, 500, 128)) &&
         isValidId(data.actorUid) &&
         data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 160 &&
         isOptBool(data, 'dryRun') &&
@@ -928,7 +1183,8 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'supplierName', 'supplierCode', 'supplierContact', 'purchasePrice',
-          'profitMarginPercent', 'minOrderQty', 'internalNotes', 'updatedAt'
+          'profitMarginPercent', 'dealerPrice', 'distributorPrice',
+          'minOrderQty', 'internalNotes', 'updatedAt'
         ]);
       allow delete: if isValidId(productId) && isSuperAdmin();
     }
@@ -1302,7 +1558,7 @@ service cloud.firestore {
           'supplierId', 'supplierName', 'supplierSku', 'purchasePrice',
           'freightCost', 'handlingCost', 'installationLabor', 'additionalCost',
           'landedCost', 'markupPercent', 'grossMarginPercent', 'dealerPrice',
-          'retailPrice', 'internalNotes', 'updatedAt'
+          'distributorPrice', 'retailPrice', 'internalNotes', 'updatedAt'
         ]);
       allow delete: if isValidId(productId) && isSuperAdmin();
     }
@@ -1330,31 +1586,52 @@ service cloud.firestore {
       allow delete: if isValidId(pageId) && isSuperAdmin();
     }
 
-    // Unpublished Product Drafts Review Queue — Admin/Staff ONLY
+    // Unpublished Product Drafts Review Queue — Super Admin or Category-Scoped Staff ONLY
+    // Staff cannot read/write drafts outside assignedCategories and cannot set/edit purchasePrice
     match /productDrafts/{draftId} {
-      allow get: if isValidId(draftId) && isAdminOrStaff();
-      allow list: if isAdminOrStaff();
+      allow get: if isValidId(draftId) && (
+        isSuperAdmin() ||
+        (isStaff() && (resource == null || isStaffAssignedCategory(existing().categoryId)))
+      );
+      allow list: if isSuperAdmin() || (isStaff() && isStaffAssignedCategory(resource.data.categoryId));
       allow create: if isValidId(draftId) &&
-        isAdminOrStaff() &&
         isValidProductDraft(incoming()) &&
         incoming().id == draftId &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
+        incoming().updatedAt == request.time && (
+          isSuperAdmin() ||
+          (isStaffAssignedCategory(incoming().categoryId) &&
+            (!('purchasePrice' in incoming()) || incoming().purchasePrice == null))
+        );
       allow update: if isValidId(draftId) &&
-        isAdminOrStaff() &&
         isValidProductDraft(incoming()) &&
         incoming().id == existing().id &&
         incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly([
-          'code', 'supplierSku', 'name', 'nameHi', 'categoryId', 'subcategory',
-          'brand', 'collection', 'material', 'color', 'design', 'texture', 'style',
-          'dimensions', 'coverageSqFt', 'unit', 'purchasePrice', 'sellingPrice',
-          'mrp', 'availability', 'mainImage', 'mediaGallery', 'imageFingerprint',
-          'description', 'rooms', 'styleTags', 'attributes', 'validationFlags',
-          'status', 'rightsConfirmed', 'cropCoordinates', 'sourcePageNumber', 'updatedAt'
-        ]);
-      allow delete: if isValidId(draftId) && isAdminOrStaff();
+        incoming().updatedAt == request.time && (
+          (isSuperAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'code', 'supplierSku', 'name', 'nameHi', 'categoryId', 'subcategory',
+              'brand', 'collection', 'material', 'color', 'design', 'texture', 'style',
+              'dimensions', 'coverageSqFt', 'unit', 'purchasePrice', 'sellingPrice',
+              'mrp', 'availability', 'mainImage', 'mediaGallery', 'imageFingerprint',
+              'description', 'rooms', 'styleTags', 'attributes', 'validationFlags',
+              'status', 'rightsConfirmed', 'cropCoordinates', 'sourcePageNumber', 'updatedAt'
+            ])) ||
+          (isStaffAssignedCategory(existing().categoryId) &&
+            isStaffAssignedCategory(incoming().categoryId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'code', 'supplierSku', 'name', 'nameHi', 'categoryId', 'subcategory',
+              'brand', 'collection', 'material', 'color', 'design', 'texture', 'style',
+              'dimensions', 'coverageSqFt', 'unit', 'sellingPrice',
+              'mrp', 'availability', 'mainImage', 'mediaGallery', 'imageFingerprint',
+              'description', 'rooms', 'styleTags', 'attributes', 'validationFlags',
+              'status', 'rightsConfirmed', 'cropCoordinates', 'sourcePageNumber', 'updatedAt'
+            ]))
+        );
+      allow delete: if isValidId(draftId) && (
+        isSuperAdmin() ||
+        (resource != null && isStaffAssignedCategory(existing().categoryId))
+      );
     }
 
     // Resumable Bulk Import Jobs — Admin/Staff ONLY

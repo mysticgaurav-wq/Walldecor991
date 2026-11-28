@@ -81,8 +81,20 @@ export function clampString(val: string | undefined | null, maxLen: number): str
 export function sanitizeSafeUrl(url: string | undefined | null, maxLen = 600): string {
   const trimmed = clampString(url, maxLen);
   if (!trimmed) return '';
-  // Enforce security rule invariant: never allow Base64 data URIs inside Firestore documents
-  if (trimmed.toLowerCase().startsWith('data:')) {
+  const lower = trimmed.toLowerCase();
+  // Enforce security rule invariant: block unsafe schemes and allow only https:// or root-relative / paths
+  if (
+    lower.startsWith('data:') ||
+    lower.startsWith('javascript:') ||
+    lower.startsWith('vbscript:') ||
+    lower.startsWith('file:') ||
+    lower.startsWith('blob:')
+  ) {
+    return '';
+  }
+  const isHttps = lower.startsWith('https://') && trimmed.length > 'https://'.length;
+  const isRootRelative = trimmed.startsWith('/') && !trimmed.startsWith('//') && trimmed.length > 1;
+  if (!isHttps && !isRootRelative) {
     return '';
   }
   return trimmed;
@@ -122,6 +134,9 @@ export function extractFriendlyErrorMessage(error: unknown): string {
       }
       if (parsed.error.includes('failed-precondition') || parsed.error.includes('index')) {
         return 'This query requires a Firestore composite index. Deploy firestore.indexes.json in Firebase Console.';
+      }
+      if (parsed.error.includes('the client is offline') || parsed.error.includes('unavailable')) {
+        return 'Could not reach Cloud Firestore right now. Please check your internet connection and retry.';
       }
       return parsed.error;
     }

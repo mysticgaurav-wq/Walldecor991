@@ -3,8 +3,7 @@ import { getAuth, browserLocalPersistence, setPersistence, Auth } from 'firebase
 import {
   getFirestore,
   initializeFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
+  memoryLocalCache,
   doc,
   getDocFromServer,
   Firestore,
@@ -38,14 +37,18 @@ function createFirestoreInstance(firebaseApp: FirebaseApp): Firestore {
       return initializeFirestore(
         firebaseApp,
         {
-          localCache: persistentLocalCache({
-            tabManager: persistentMultipleTabManager(),
-          }),
+          // Use in-memory cache instead of multi-tab IndexedDB persistence to prevent
+          // primary-lease deadlocks ("Failed to obtain primary lease for action 'Backfill Indexes'")
+          // and stalled requests inside sandboxed preview iframes or backgrounded tabs.
+          localCache: memoryLocalCache(),
+          // Automatically fall back from WebChannel to HTTP long-polling when proxies,
+          // VPNs, or iframe networking interfere with persistent streaming channels.
+          experimentalAutoDetectLongPolling: true,
         },
         databaseId
       );
     } catch {
-      // Already initialized or IndexedDB unavailable (private browsing)
+      // Already initialized
       return getFirestore(firebaseApp, databaseId);
     }
   }
@@ -79,16 +82,16 @@ export interface ConnectionHealth {
 let connectionCheckPromise: Promise<ConnectionHealth> | null = null;
 
 /**
- * Validates connectivity to the provisioned Firestore database at startup.
- * Distinguishes between a legitimate permission-denied on /test/connection (server reachable)
- * vs. an offline/misconfigured endpoint error.
+ * Validates connectivity to the provisioned named Firestore database at startup.
+ * Probes /appSettings/public (intentionally public storefront settings document)
+ * so no private path is opened and no PERMISSION_DENIED noise is emitted.
  */
-export function testFirestoreConnection(): Promise<ConnectionHealth> {
-  if (connectionCheckPromise) return connectionCheckPromise;
+export function testFirestoreConnection(forceRetry = false): Promise<ConnectionHealth> {
+  if (connectionCheckPromise && !forceRetry) return connectionCheckPromise;
 
   connectionCheckPromise = (async () => {
     try {
-      await getDocFromServer(doc(db, 'test', 'connection'));
+      await getDocFromServer(doc(db, 'appSettings', 'public'));
       return {
         checked: true,
         reachable: true,
@@ -97,7 +100,9 @@ export function testFirestoreConnection(): Promise<ConnectionHealth> {
       };
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
-      if (msg.includes('the client is offline')) {
+      if (msg.includes('the client is offline') || msg.includes('unavailable')) {
+        // Clear cached promise so subsequent retries can reconnect once network recovers
+        connectionCheckPromise = null;
         console.error(
           'Please check your Firebase configuration. Firestore client reported offline for database:',
           FIREBASE_META.firestoreDatabaseId
@@ -107,10 +112,10 @@ export function testFirestoreConnection(): Promise<ConnectionHealth> {
           reachable: false,
           databaseId: FIREBASE_META.firestoreDatabaseId,
           projectId: FIREBASE_META.projectId,
-          message: 'Firestore endpoint unreachable or misconfigured.',
+          message: 'Firestore endpoint unreachable or offline. Using local catalogue preview.',
         };
       }
-      // Permission denied or not-found means the live Firestore server responded cleanly.
+      // Any other server response (e.g., temporary permission/rules mismatch) still confirms live reachability
       return {
         checked: true,
         reachable: true,

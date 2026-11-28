@@ -455,6 +455,7 @@ export function PdfCataloguePage() {
           const uploadedCover = await persistExtractedImageAsset({
             slug: `${provisionalCatalogueDoc.id}-cover`,
             blob: pdfCoverBlob,
+            categoryId: provisionalCatalogueDoc.categoryId || defaultCategoryId,
           });
           coverHostedUrl = uploadedCover.mainImageUrl;
         } catch {
@@ -485,6 +486,7 @@ export function PdfCataloguePage() {
           const uploadedSwatch = await persistExtractedImageAsset({
             slug: baseSlug,
             blob: row.swatchBlob,
+            categoryId: row.item.categoryId || defaultCategoryId,
           });
           mainImageUrl = uploadedSwatch.mainImageUrl;
           thumbnailUrl = uploadedSwatch.thumbnailUrl;
@@ -494,6 +496,7 @@ export function PdfCataloguePage() {
           const uploadedRoom = await persistExtractedImageAsset({
             slug: `${baseSlug}-room`,
             blob: row.roomBlob,
+            categoryId: row.item.categoryId || defaultCategoryId,
           });
           roomPreviewUrl = uploadedRoom.mainImageUrl;
         }

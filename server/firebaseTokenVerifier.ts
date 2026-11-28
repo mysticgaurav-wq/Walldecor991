@@ -18,18 +18,38 @@ export interface VerifiedFirebaseUser {
   emailVerified: boolean;
 }
 
-function getFirebaseProjectId(): string {
+export interface FirebaseServerConfigMeta {
+  projectId: string;
+  firestoreDatabaseId: string;
+}
+
+export function getFirebaseConfigMeta(): FirebaseServerConfigMeta {
+  let projectId = '';
+  let firestoreDatabaseId = '';
   try {
     const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
     const raw = fs.readFileSync(configPath, 'utf8');
-    const parsed = JSON.parse(raw) as { projectId?: string };
+    const parsed = JSON.parse(raw) as { projectId?: string; firestoreDatabaseId?: string };
     if (parsed.projectId && typeof parsed.projectId === 'string') {
-      return parsed.projectId;
+      projectId = parsed.projectId.trim();
+    }
+    if (parsed.firestoreDatabaseId && typeof parsed.firestoreDatabaseId === 'string') {
+      firestoreDatabaseId = parsed.firestoreDatabaseId.trim();
     }
   } catch {
     // Fallback to env if provided
   }
-  return process.env.FIREBASE_PROJECT_ID || '';
+  return {
+    projectId: projectId || (process.env.FIREBASE_PROJECT_ID || '').trim(),
+    firestoreDatabaseId:
+      firestoreDatabaseId ||
+      (process.env.FIREBASE_DATABASE_ID || '').trim() ||
+      '(default)',
+  };
+}
+
+function getFirebaseProjectId(): string {
+  return getFirebaseConfigMeta().projectId;
 }
 
 async function fetchGooglePublicCerts(): Promise<Record<string, string>> {
@@ -88,6 +108,7 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<VerifiedFi
     sub?: string;
     exp?: number;
     iat?: number;
+    auth_time?: number;
     email?: string;
     email_verified?: boolean;
   }>(payloadB64);
@@ -118,6 +139,9 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<VerifiedFi
   }
   if (typeof payload.iat !== 'number' || payload.iat > nowSec + 300) {
     throw new Error('Firebase token issued-at timestamp is invalid.');
+  }
+  if (payload.auth_time !== undefined && (typeof payload.auth_time !== 'number' || payload.auth_time > nowSec + 300)) {
+    throw new Error('Firebase token auth_time timestamp is invalid.');
   }
 
   const certs = await fetchGooglePublicCerts();

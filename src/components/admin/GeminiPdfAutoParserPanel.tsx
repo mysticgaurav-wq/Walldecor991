@@ -191,6 +191,7 @@ export function GeminiPdfAutoParserPanel({
           const uploaded = await persistExtractedImageAsset({
             slug: baseSlug,
             blob: item.swatchBlob,
+            categoryId: item.categoryId,
           });
           mainImageUrl = uploaded.mainImageUrl;
           thumbnailUrl = uploaded.thumbnailUrl;
@@ -201,6 +202,7 @@ export function GeminiPdfAutoParserPanel({
           const uploadedRoom = await persistExtractedImageAsset({
             slug: `${baseSlug}-room`,
             blob: item.roomBlob,
+            categoryId: item.categoryId,
           });
           roomPreviewUrl = uploadedRoom.mainImageUrl;
         }

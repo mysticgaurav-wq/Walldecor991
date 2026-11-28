@@ -200,6 +200,7 @@ function blobToBase64(blob: Blob): Promise<string> {
 export async function persistExtractedImageAsset(params: {
   slug: string;
   blob: Blob;
+  categoryId?: string;
 }): Promise<{ mainImageUrl: string; thumbnailUrl: string; storageMode: 'firebase-storage' | 'server-static' }> {
   const safeSlug = params.slug
     .trim()
@@ -234,6 +235,7 @@ export async function persistExtractedImageAsset(params: {
         slug: safeSlug,
         mimeType: 'image/jpeg',
         imageBase64,
+        ...(params.categoryId ? { categoryId: params.categoryId } : {}),
       }),
     });
 
