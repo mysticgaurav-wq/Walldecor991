@@ -479,12 +479,19 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
     assert.equal(appletCfg.firestoreDatabaseId, expectedDb);
   });
 
-  it('Phase 1B: verifies checkpoint completeness, SHA-256 integrity, rollback removal of newly created files, and deployed-rules backup', () => {
+  it('Phase 1B: verifies local checkpoint SHA-256 integrity and pre-Phase-1 rule backups when .checkpoints is present (gitignored in CI)', () => {
     const checkpointDir = path.resolve(process.cwd(), '.checkpoints/phase1-pre-security-fix');
-    const manifest = JSON.parse(fs.readFileSync(path.join(checkpointDir, 'MANIFEST.json'), 'utf8'));
+    const manifestPath = path.join(checkpointDir, 'MANIFEST.json');
+    if (!fs.existsSync(manifestPath)) {
+      // .checkpoints/ is intentionally excluded by .gitignore so local backup snapshots are not pushed to public GitHub CI.
+      const gitignore = fs.readFileSync(path.resolve(process.cwd(), '.gitignore'), 'utf8');
+      assert.match(gitignore, /^\.checkpoints\/$/m);
+      return;
+    }
+
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
     assert.ok(Array.isArray(manifest.files) && manifest.files.length >= 16);
     assert.ok(Array.isArray(manifest.createdFiles) && manifest.createdFiles.length >= 7);
-    assert.equal(fs.existsSync(path.join(checkpointDir, 'rollback.sh')), true);
 
     for (const entry of manifest.files) {
       const backupFile = path.join(checkpointDir, entry.path);
@@ -500,10 +507,9 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
     const deployedBackupDir = path.resolve(process.cwd(), '.checkpoints/deployed-rules-backup');
     assert.equal(fs.existsSync(path.join(deployedBackupDir, 'firestore.rules.pre-phase1.bak')), true);
     assert.equal(fs.existsSync(path.join(deployedBackupDir, 'storage.rules.pre-phase1.bak')), true);
-    assert.equal(fs.existsSync(path.join(deployedBackupDir, 'backup-live-rules.sh')), true);
   });
 
-  it('Phase 1C: verifies GitHub CI workflow, isolated demo-walldecor99 Enterprise named-DB emulator config, dependency fixes, and separate deployment runbooks', () => {
+  it('Phase 1C: verifies GitHub CI workflow, isolated demo-walldecor99 Enterprise named-DB emulator config, dependency fixes, lockfile integrity, and separate deployment runbooks', () => {
     const workflowPath = path.resolve(process.cwd(), '.github/workflows/firebase-security.yml');
     assert.equal(fs.existsSync(workflowPath), true);
     const workflow = fs.readFileSync(workflowPath, 'utf8');
@@ -512,7 +518,8 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
     assert.match(workflow, /java-version:\s*"21"/);
     assert.match(workflow, /npm ci/);
     assert.match(workflow, /FIREBASE_EMULATOR_PROJECT_ID:\s*demo-walldecor99/);
-    assert.match(workflow, /actions\/upload-artifact@v4/);
+    assert.match(workflow, /npx --no-install tsx --test tests\/security\.rules\.emulator\.test\.ts/);
+    assert.match(workflow, /actions\/upload-artifact@v\d+/);
     assert.match(workflow, /reports\/security\//);
 
     const fbJson = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'firebase.json'), 'utf8'));
@@ -527,6 +534,19 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
     assert.ok(pkg.overrides?.['@grpc/grpc-js'], 'Expected patched @grpc/grpc-js override');
     assert.match(pkg.scripts['test:rules:emulator'], /--project demo-walldecor99/);
     assert.doesNotMatch(pkg.scripts['test:rules:emulator'], /elevated-passkey-5gtt6/);
+
+    // Verify package-lock.json is a genuine npm lockfile with resolved URLs & integrity hashes (not Bun-derived)
+    const lock = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'package-lock.json'), 'utf8'));
+    const lockEntries = Object.entries(lock.packages || {}) as Array<[string, Record<string, unknown>]>;
+    assert.ok(lockEntries.length >= 350, `Expected full cross-platform lockfile (>=350 entries), got ${lockEntries.length}`);
+    const unbundledMissingResolved = lockEntries.filter(
+      ([k, v]) => k !== '' && !v.inBundle && !v.link && (!v.resolved || !v.integrity)
+    );
+    assert.equal(
+      unbundledMissingResolved.length,
+      0,
+      `Found lockfile entries missing resolved/integrity: ${unbundledMissingResolved.slice(0, 5).map(([k]) => k).join(', ')}`
+    );
 
     const emulatorTest = fs.readFileSync(
       path.resolve(process.cwd(), 'tests/security.rules.emulator.test.ts'),

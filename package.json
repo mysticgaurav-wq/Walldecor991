@@ -11,7 +11,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test:unit": "tsx --test server/firebaseAuthz.test.ts server/geminiPdfParser.test.ts src/firebase/rulesAudit.test.ts src/services/pdfCatalogueMapper.test.ts src/utils/catalogueEngine.test.ts src/utils/catalogueImportEngine.test.ts src/utils/materialCalculator.test.ts src/utils/spreadsheetIO.test.ts",
-    "test:rules:emulator": "firebase emulators:exec --project demo-walldecor99 --only firestore,storage \"tsx --test tests/security.rules.emulator.test.ts\""
+    "test:rules:emulator": "firebase emulators:exec --project demo-walldecor99 --only firestore,storage \"npx --no-install tsx --test tests/security.rules.emulator.test.ts\""
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

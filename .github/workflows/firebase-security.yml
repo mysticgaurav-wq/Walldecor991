@@ -28,16 +28,16 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js LTS (24)
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: "npm"
 
       - name: Setup Java 21 (Required for Firebase Emulator Suite)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: "temurin"
           java-version: "21"
@@ -85,7 +85,7 @@ jobs:
           firebase emulators:exec \
             --project "$FIREBASE_EMULATOR_PROJECT_ID" \
             --only firestore,storage \
-            "tsx --test tests/security.rules.emulator.test.ts" \
+            "npx --no-install tsx --test tests/security.rules.emulator.test.ts" \
             2>&1 | tee "$SECURITY_REPORT_DIR/emulator-tests.txt"
 
       - name: Collect emulator debug logs
@@ -100,7 +100,7 @@ jobs:
 
       - name: Upload security test reports and emulator logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: walldecor99-security-reports-${{ github.run_number }}
           path: |
