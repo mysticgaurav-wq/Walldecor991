@@ -1,0 +1,4 @@
+[install]
+# Limit concurrent registry connections so cold-start installs do not stall on
+# Cloud Run / gVisor egress connection limits and delay dev server startup.
+networkConcurrency = 8
