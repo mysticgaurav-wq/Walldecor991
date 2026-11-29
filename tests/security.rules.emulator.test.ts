@@ -432,6 +432,15 @@ describe('WALLDECOR99 Firebase Emulator Security Rules Integration Suite (Isolat
     });
   });
 
+  async function assertPermissionDenied(promise: Promise<unknown>): Promise<void> {
+    const err = (await assertFails(promise)) as { code?: string; message?: string };
+    assert.match(
+      String(err?.code || err?.message || ''),
+      /permission-denied|PERMISSION_DENIED/i,
+      `Expected explicit PERMISSION_DENIED from firestore.rules, got: ${err?.code || err?.message}`
+    );
+  }
+
   // =========================================================================
   // 0. MANDATORY CANARY: Prove security rules are loaded for NAMED_DATABASE_ID
   //    (Prevents false-positive CI runs against an implicitly created open DB!)
@@ -439,9 +448,10 @@ describe('WALLDECOR99 Firebase Emulator Security Rules Integration Suite (Isolat
   it('Canary: proves firestore.rules are actively enforced on the exact named Enterprise database (not an implicitly open DB)', async () => {
     const guestDb = getGuestNamedDb();
 
+    // Non-reserved collection name unmatched by any allow rule -> hits Pillar 0 default-deny.
     // If rules were NOT loaded on NAMED_DATABASE_ID, these default-deny checks would succeed!
-    await assertFails(getDoc(doc(guestDb, '__rules_canary__', 'must_deny')));
-    await assertFails(setDoc(doc(guestDb, '__rules_canary__', 'must_deny'), { open: true }));
+    await assertPermissionDenied(getDoc(doc(guestDb, 'securityCanary', 'must_deny')));
+    await assertPermissionDenied(setDoc(doc(guestDb, 'securityCanary', 'must_deny'), { open: true }));
 
     // Positive check: explicitly public appSettings/public succeeds on the SAME named DB
     const publicSnap = await assertSucceeds(getDoc(doc(guestDb, 'appSettings', 'public')));
@@ -597,11 +607,30 @@ describe('WALLDECOR99 Firebase Emulator Security Rules Integration Suite (Isolat
     });
 
     await assertSucceeds(setDoc(doc(db, 'products', 'prod-fl-ok'), makeBaseProduct('prod-fl-ok', { categoryId: 'flooring' })));
+    await assertSucceeds(updateDoc(doc(db, 'products', 'prod-pub-fl'), { availability: 'Low Stock', updatedAt: serverTimestamp() }));
     await assertSucceeds(getDoc(doc(db, 'productDrafts', 'draft-fl')));
+    await assertSucceeds(setDoc(doc(db, 'productDrafts', 'draft-fl-staff'), makeBaseDraft('draft-fl-staff', { categoryId: 'flooring' })));
+    await assertSucceeds(updateDoc(doc(db, 'productDrafts', 'draft-fl'), { status: 'approved', updatedAt: serverTimestamp() }));
 
+    // Denied confidential purchasePrice on drafts, private pricing collections, role registries, and deletions
+    await assertFails(
+      setDoc(doc(db, 'productDrafts', 'draft-fl-cost'), makeBaseDraft('draft-fl-cost', { categoryId: 'flooring', purchasePrice: 900 }))
+    );
     await assertFails(getDoc(doc(db, 'suppliers', 'sup-1')));
     await assertFails(getDoc(doc(db, 'productCommercials', 'prod-pub-wp')));
     await assertFails(getDoc(doc(db, 'productPrivateDetails', 'prod-pub-wp')));
+    await assertFails(
+      setDoc(doc(db, 'admins', 'staff-all'), {
+        uid: 'staff-all',
+        email: 'staff-all@walldecor99.com',
+        grantedBy: 'staff-all',
+        createdAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      updateDoc(doc(db, 'staff', 'staff-all'), { active: true, assignedCategories: [], updatedAt: serverTimestamp() })
+    );
+    await assertFails(updateDoc(doc(db, 'users', 'cust-1'), { role: 'super_admin', updatedAt: serverTimestamp() }));
     await assertFails(deleteDoc(doc(db, 'products', 'prod-pub-wp')));
     await assertFails(deleteDoc(doc(db, 'auditLogs', 'log-1')));
   });

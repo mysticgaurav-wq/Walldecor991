@@ -27,7 +27,7 @@ service cloud.firestore {
     }
 
     function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn() && request.auth.token.get('email_verified', false) == true;
     }
 
     function isOwner(userId) {
@@ -35,32 +35,61 @@ service cloud.firestore {
     }
 
     function isBootstrapSuperAdmin() {
-      return isVerified() && request.auth.token.email == 'aravavin@gmail.com';
+      return isVerified() && request.auth.token.get('email', '') == 'aravavin@gmail.com';
+    }
+
+    function isVerifiedSuperAdmin() {
+      return request.auth.token.get('email', '') == 'aravavin@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
     function isSuperAdmin() {
-      return isBootstrapSuperAdmin() || (
-        isVerified() &&
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-      );
+      return isVerified() && isVerifiedSuperAdmin();
+    }
+
+    function isVerifiedStaff() {
+      let staffPath = /databases/$(database)/documents/staff/$(request.auth.uid);
+      return exists(staffPath) && get(staffPath).data.get('active', false) == true;
     }
 
     function isStaff() {
-      return isVerified() &&
-        exists(/databases/$(database)/documents/staff/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.active == true;
+      return isVerified() && isVerifiedStaff();
     }
 
     function isAdminOrStaff() {
-      return isSuperAdmin() || isStaff();
+      return isVerified() && (isVerifiedSuperAdmin() || isVerifiedStaff());
+    }
+
+    function isStaffDataAssignedCategory(staffData, categoryId) {
+      let cats = staffData.get('assignedCategories', []);
+      return staffData.get('active', false) == true &&
+        cats is list &&
+        (cats.size() == 0 || categoryId in cats);
+    }
+
+    function isVerifiedStaffAssignedCategory(categoryId) {
+      let staffPath = /databases/$(database)/documents/staff/$(request.auth.uid);
+      return exists(staffPath) && isStaffDataAssignedCategory(get(staffPath).data, categoryId);
     }
 
     function isStaffAssignedCategory(categoryId) {
-      return isStaff() && (
-        !('assignedCategories' in get(/databases/$(database)/documents/staff/$(request.auth.uid)).data) ||
-        get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.assignedCategories.size() == 0 ||
-        categoryId in get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.assignedCategories
-      );
+      return isVerified() && isVerifiedStaffAssignedCategory(categoryId);
+    }
+
+    function isStaffDataAssignedCategories(staffData, catA, catB) {
+      let cats = staffData.get('assignedCategories', []);
+      return staffData.get('active', false) == true &&
+        cats is list &&
+        (cats.size() == 0 || (catA in cats && catB in cats));
+    }
+
+    function isVerifiedStaffAssignedCategories(catA, catB) {
+      let staffPath = /databases/$(database)/documents/staff/$(request.auth.uid);
+      return exists(staffPath) && isStaffDataAssignedCategories(get(staffPath).data, catA, catB);
+    }
+
+    function isStaffAssignedCategories(catA, catB) {
+      return isVerified() && isVerifiedStaffAssignedCategories(catA, catB);
     }
 
     function isOptString(data, key, maxLen) {
@@ -78,8 +107,7 @@ service cloud.firestore {
     function isSafeUrlValue(val, maxLen) {
       return val is string &&
         val.size() <= maxLen &&
-        !val.matches('(?i)^\\s*(data|javascript|vbscript|file|blob):.*') &&
-        (val == '' || val.matches('^https://.+') || val.matches('^/[^/].*'));
+        val.matches('^(|https://.+|/[^/].*)$');
     }
 
     function isOptUrl(data, key, maxLen) {
@@ -96,177 +124,163 @@ service cloud.firestore {
         !val.matches('(?i)^\\s*(data|javascript|vbscript|file|blob):.*');
     }
 
+    function isSafeJoinedUrls(joined) {
+      return joined.size() <= 6010 &&
+        joined.matches('^((|https://[^\\n]+|/[^/\\n][^\\n]*)(\\n(|https://[^\\n]+|/[^/\\n][^\\n]*))*)$');
+    }
+
     function isSafeUrlList10(listVal) {
       return listVal is list &&
         listVal.size() <= 10 &&
-        (listVal.size() < 1 || isSafeUrlValue(listVal[0], 600)) &&
-        (listVal.size() < 2 || isSafeUrlValue(listVal[1], 600)) &&
-        (listVal.size() < 3 || isSafeUrlValue(listVal[2], 600)) &&
-        (listVal.size() < 4 || isSafeUrlValue(listVal[3], 600)) &&
-        (listVal.size() < 5 || isSafeUrlValue(listVal[4], 600)) &&
-        (listVal.size() < 6 || isSafeUrlValue(listVal[5], 600)) &&
-        (listVal.size() < 7 || isSafeUrlValue(listVal[6], 600)) &&
-        (listVal.size() < 8 || isSafeUrlValue(listVal[7], 600)) &&
-        (listVal.size() < 9 || isSafeUrlValue(listVal[8], 600)) &&
-        (listVal.size() < 10 || isSafeUrlValue(listVal[9], 600));
+        (listVal.size() == 0 || isSafeJoinedUrls(listVal.join('\n')));
+    }
+
+    function isSafeJoinedStrings(joined, maxTotalLen) {
+      return joined.size() <= maxTotalLen &&
+        !joined.matches('(?i)(^|[\\s\\S]*\\n)\\s*(data|javascript|vbscript|file|blob):[\\s\\S]*');
     }
 
     function isBoundedStringList12(listVal, maxLen, maxItemLen) {
       return listVal is list &&
         listVal.size() <= maxLen &&
         listVal.size() <= 12 &&
-        (listVal.size() < 1 || isSafeStringItem(listVal[0], maxItemLen)) &&
-        (listVal.size() < 2 || isSafeStringItem(listVal[1], maxItemLen)) &&
-        (listVal.size() < 3 || isSafeStringItem(listVal[2], maxItemLen)) &&
-        (listVal.size() < 4 || isSafeStringItem(listVal[3], maxItemLen)) &&
-        (listVal.size() < 5 || isSafeStringItem(listVal[4], maxItemLen)) &&
-        (listVal.size() < 6 || isSafeStringItem(listVal[5], maxItemLen)) &&
-        (listVal.size() < 7 || isSafeStringItem(listVal[6], maxItemLen)) &&
-        (listVal.size() < 8 || isSafeStringItem(listVal[7], maxItemLen)) &&
-        (listVal.size() < 9 || isSafeStringItem(listVal[8], maxItemLen)) &&
-        (listVal.size() < 10 || isSafeStringItem(listVal[9], maxItemLen)) &&
-        (listVal.size() < 11 || isSafeStringItem(listVal[10], maxItemLen)) &&
-        (listVal.size() < 12 || isSafeStringItem(listVal[11], maxItemLen));
+        (listVal.size() == 0 || isSafeJoinedStrings(listVal.join('\n'), maxLen * (maxItemLen + 1)));
+    }
+
+    function isSafeJoinedIds(joined, maxTotalLen) {
+      return joined.size() <= maxTotalLen &&
+        joined.matches('^[a-zA-Z0-9_\\-]+(\\n[a-zA-Z0-9_\\-]+)*$');
     }
 
     function isBoundedIdList20(listVal, maxLen) {
       return listVal is list &&
         listVal.size() <= maxLen &&
         listVal.size() <= 20 &&
-        (listVal.size() < 1 || isValidId(listVal[0])) &&
-        (listVal.size() < 2 || isValidId(listVal[1])) &&
-        (listVal.size() < 3 || isValidId(listVal[2])) &&
-        (listVal.size() < 4 || isValidId(listVal[3])) &&
-        (listVal.size() < 5 || isValidId(listVal[4])) &&
-        (listVal.size() < 6 || isValidId(listVal[5])) &&
-        (listVal.size() < 7 || isValidId(listVal[6])) &&
-        (listVal.size() < 8 || isValidId(listVal[7])) &&
-        (listVal.size() < 9 || isValidId(listVal[8])) &&
-        (listVal.size() < 10 || isValidId(listVal[9])) &&
-        (listVal.size() < 11 || isValidId(listVal[10])) &&
-        (listVal.size() < 12 || isValidId(listVal[11])) &&
-        (listVal.size() < 13 || isValidId(listVal[12])) &&
-        (listVal.size() < 14 || isValidId(listVal[13])) &&
-        (listVal.size() < 15 || isValidId(listVal[14])) &&
-        (listVal.size() < 16 || isValidId(listVal[15])) &&
-        (listVal.size() < 17 || isValidId(listVal[16])) &&
-        (listVal.size() < 18 || isValidId(listVal[17])) &&
-        (listVal.size() < 19 || isValidId(listVal[18])) &&
-        (listVal.size() < 20 || isValidId(listVal[19]));
+        (listVal.size() == 0 || isSafeJoinedIds(listVal.join('\n'), maxLen * 129));
     }
 
     function isBoundedStringList30(listVal, maxLen, maxItemLen) {
       return listVal is list &&
         listVal.size() <= maxLen &&
         listVal.size() <= 30 &&
-        (listVal.size() < 1 || isSafeStringItem(listVal[0], maxItemLen)) &&
-        (listVal.size() < 2 || isSafeStringItem(listVal[1], maxItemLen)) &&
-        (listVal.size() < 3 || isSafeStringItem(listVal[2], maxItemLen)) &&
-        (listVal.size() < 4 || isSafeStringItem(listVal[3], maxItemLen)) &&
-        (listVal.size() < 5 || isSafeStringItem(listVal[4], maxItemLen)) &&
-        (listVal.size() < 6 || isSafeStringItem(listVal[5], maxItemLen)) &&
-        (listVal.size() < 7 || isSafeStringItem(listVal[6], maxItemLen)) &&
-        (listVal.size() < 8 || isSafeStringItem(listVal[7], maxItemLen)) &&
-        (listVal.size() < 9 || isSafeStringItem(listVal[8], maxItemLen)) &&
-        (listVal.size() < 10 || isSafeStringItem(listVal[9], maxItemLen)) &&
-        (listVal.size() < 11 || isSafeStringItem(listVal[10], maxItemLen)) &&
-        (listVal.size() < 12 || isSafeStringItem(listVal[11], maxItemLen)) &&
-        (listVal.size() < 13 || isSafeStringItem(listVal[12], maxItemLen)) &&
-        (listVal.size() < 14 || isSafeStringItem(listVal[13], maxItemLen)) &&
-        (listVal.size() < 15 || isSafeStringItem(listVal[14], maxItemLen)) &&
-        (listVal.size() < 16 || isSafeStringItem(listVal[15], maxItemLen)) &&
-        (listVal.size() < 17 || isSafeStringItem(listVal[16], maxItemLen)) &&
-        (listVal.size() < 18 || isSafeStringItem(listVal[17], maxItemLen)) &&
-        (listVal.size() < 19 || isSafeStringItem(listVal[18], maxItemLen)) &&
-        (listVal.size() < 20 || isSafeStringItem(listVal[19], maxItemLen)) &&
-        (listVal.size() < 21 || isSafeStringItem(listVal[20], maxItemLen)) &&
-        (listVal.size() < 22 || isSafeStringItem(listVal[21], maxItemLen)) &&
-        (listVal.size() < 23 || isSafeStringItem(listVal[22], maxItemLen)) &&
-        (listVal.size() < 24 || isSafeStringItem(listVal[23], maxItemLen)) &&
-        (listVal.size() < 25 || isSafeStringItem(listVal[24], maxItemLen)) &&
-        (listVal.size() < 26 || isSafeStringItem(listVal[25], maxItemLen)) &&
-        (listVal.size() < 27 || isSafeStringItem(listVal[26], maxItemLen)) &&
-        (listVal.size() < 28 || isSafeStringItem(listVal[27], maxItemLen)) &&
-        (listVal.size() < 29 || isSafeStringItem(listVal[28], maxItemLen)) &&
-        (listVal.size() < 30 || isSafeStringItem(listVal[29], maxItemLen));
+        (listVal.size() == 0 || isSafeJoinedStrings(listVal.join('\n'), maxLen * (maxItemLen + 1)));
     }
 
     function isValidColorOption(m) {
       return m is map &&
         m.size() >= 1 &&
-        m.size() <= 3 &&
         m.keys().hasOnly(['name', 'hex', 'image']) &&
-        isOptString(m, 'name', 60) &&
-        isOptString(m, 'hex', 20) &&
-        isOptUrl(m, 'image', 600);
+        (!('name' in m) || (m.name is string && m.name.size() <= 60)) &&
+        (!('hex' in m) || (m.hex is string && m.hex.size() <= 20)) &&
+        (!('image' in m) || isSafeUrlValue(m.image, 600));
+    }
+
+    function isValidColorList12Checked(l, n) {
+      return n <= 12 && (n == 0 || (
+        isValidColorOption(l[n - 1]) && (n == 1 || (
+        isValidColorOption(l[0]) && (n == 2 || (
+        isValidColorOption(l[1]) && (n == 3 || (
+        isValidColorOption(l[2]) && (n == 4 || (
+        isValidColorOption(l[3]) && (n == 5 || (
+        isValidColorOption(l[4]) && (n == 6 || (
+        isValidColorOption(l[5]) && (n == 7 || (
+        isValidColorOption(l[6]) && (n == 8 || (
+        isValidColorOption(l[7]) && (n == 9 || (
+        isValidColorOption(l[8]) && (n == 10 || (
+        isValidColorOption(l[9]) && (n == 11 ||
+        isValidColorOption(l[10]))))))))))))))))))))))));
     }
 
     function isValidColorList12(listVal) {
-      return listVal is list &&
-        listVal.size() <= 12 &&
-        (listVal.size() < 1 || isValidColorOption(listVal[0])) &&
-        (listVal.size() < 2 || isValidColorOption(listVal[1])) &&
-        (listVal.size() < 3 || isValidColorOption(listVal[2])) &&
-        (listVal.size() < 4 || isValidColorOption(listVal[3])) &&
-        (listVal.size() < 5 || isValidColorOption(listVal[4])) &&
-        (listVal.size() < 6 || isValidColorOption(listVal[5])) &&
-        (listVal.size() < 7 || isValidColorOption(listVal[6])) &&
-        (listVal.size() < 8 || isValidColorOption(listVal[7])) &&
-        (listVal.size() < 9 || isValidColorOption(listVal[8])) &&
-        (listVal.size() < 10 || isValidColorOption(listVal[9])) &&
-        (listVal.size() < 11 || isValidColorOption(listVal[10])) &&
-        (listVal.size() < 12 || isValidColorOption(listVal[11]));
+      return listVal is list && isValidColorList12Checked(listVal, listVal.size());
     }
 
     function isStringList(listVal, maxLen, maxItemLen) {
       return listVal is list &&
         listVal.size() <= maxLen &&
-        (listVal.size() < 1 || isSafeStringItem(listVal[0], maxItemLen)) &&
-        (listVal.size() < 2 || isSafeStringItem(listVal[1], maxItemLen)) &&
-        (listVal.size() < 3 || isSafeStringItem(listVal[2], maxItemLen)) &&
-        (listVal.size() < 4 || isSafeStringItem(listVal[3], maxItemLen)) &&
-        (listVal.size() < 5 || isSafeStringItem(listVal[4], maxItemLen)) &&
-        (listVal.size() == 0 || isSafeStringItem(listVal[listVal.size() - 1], maxItemLen));
+        (listVal.size() == 0 || isSafeJoinedStrings(listVal.join('\n'), maxLen * (maxItemLen + 1)));
+    }
+
+    function isValidCropNum(v) {
+      return v is number && v >= 0 && v <= 10000;
+    }
+
+    function isValidCropNumList8(vals, n) {
+      return n == 0 || (
+        isValidCropNum(vals[n - 1]) && (n == 1 || (
+        isValidCropNum(vals[0]) && (n == 2 || (
+        isValidCropNum(vals[1]) && (n == 3 || (
+        isValidCropNum(vals[2]) && (n == 4 || (
+        isValidCropNum(vals[3]) && (n == 5 || (
+        isValidCropNum(vals[4]) && (n == 6 || (
+        isValidCropNum(vals[5]) && (n == 7 ||
+        isValidCropNum(vals[6])))))))))))))));
     }
 
     function isValidCropCoordinates(m) {
       return m is map &&
-        m.size() <= 8 &&
         m.keys().hasOnly(['x', 'y', 'width', 'height', 'ymin', 'xmin', 'ymax', 'xmax']) &&
-        isOptNumber(m, 'x', 0, 10000) &&
-        isOptNumber(m, 'y', 0, 10000) &&
-        isOptNumber(m, 'width', 0, 10000) &&
-        isOptNumber(m, 'height', 0, 10000) &&
-        isOptNumber(m, 'ymin', 0, 10000) &&
-        isOptNumber(m, 'xmin', 0, 10000) &&
-        isOptNumber(m, 'ymax', 0, 10000) &&
-        isOptNumber(m, 'xmax', 0, 10000);
+        isValidCropNumList8(m.values(), m.size());
     }
 
     function isValidMediaGallery(m) {
       return m is map &&
-        m.size() <= 8 &&
         m.keys().hasOnly([
           'original', 'thumbnail', 'preview', 'lifestyle',
           'texture', 'closeup', 'installation', 'textureApprovedForVisualizer'
         ]) &&
-        isOptUrl(m, 'original', 600) &&
-        isOptUrl(m, 'thumbnail', 600) &&
-        isOptUrl(m, 'preview', 600) &&
-        isOptUrl(m, 'lifestyle', 600) &&
-        isOptUrl(m, 'texture', 600) &&
-        isOptUrl(m, 'closeup', 600) &&
-        isOptUrl(m, 'installation', 600) &&
-        isOptBool(m, 'textureApprovedForVisualizer');
+        (!('original' in m) || isSafeUrlValue(m.original, 600)) &&
+        (!('thumbnail' in m) || isSafeUrlValue(m.thumbnail, 600)) &&
+        (!('preview' in m) || isSafeUrlValue(m.preview, 600)) &&
+        (!('lifestyle' in m) || isSafeUrlValue(m.lifestyle, 600)) &&
+        (!('texture' in m) || isSafeUrlValue(m.texture, 600)) &&
+        (!('closeup' in m) || isSafeUrlValue(m.closeup, 600)) &&
+        (!('installation' in m) || isSafeUrlValue(m.installation, 600)) &&
+        m.get('textureApprovedForVisualizer', false) is bool;
     }
 
-    function isOptAttrScalar(m, key) {
-      return !(key in m) || (
-        (m[key] is string &&
-          m[key].size() <= 120 &&
-          !m[key].matches('(?i)^\\s*(data|javascript|vbscript|file|blob):.*')) ||
-        (m[key] is number && m[key] >= -100000 && m[key] <= 1000000) ||
-        m[key] is bool
+    function isAttrScalarValue(v) {
+      return v is bool ||
+        (v is number && v >= -100000 && v <= 1000000) ||
+        (v is string && v.size() <= 120 && !v.matches('(?i)^\\s*(data|javascript|vbscript|file|blob):.*'));
+    }
+
+    function isAttrScalar5(vals, i) {
+      return isAttrScalarValue(vals[i]) &&
+        isAttrScalarValue(vals[i + 1]) &&
+        isAttrScalarValue(vals[i + 2]) &&
+        isAttrScalarValue(vals[i + 3]) &&
+        isAttrScalarValue(vals[i + 4]);
+    }
+
+    function isAttrScalarRem4(vals, i, rem) {
+      return rem == 0 || (
+        isAttrScalarValue(vals[i]) && (rem == 1 || (
+        isAttrScalarValue(vals[i + 1]) && (rem == 2 || (
+        isAttrScalarValue(vals[i + 2]) && (rem == 3 ||
+        isAttrScalarValue(vals[i + 3])))))));
+    }
+
+    function isAttrScalarList25(vals, n) {
+      return n == 0 || (
+        isAttrScalarValue(vals[n - 1]) && (n == 1 || (
+          n <= 5 ? isAttrScalarRem4(vals, 0, n - 1) : (
+            isAttrScalar5(vals, 0) && (
+              n <= 10 ? isAttrScalarRem4(vals, 5, n - 6) : (
+                isAttrScalar5(vals, 5) && (
+                  n <= 15 ? isAttrScalarRem4(vals, 10, n - 11) : (
+                    isAttrScalar5(vals, 10) && (
+                      n <= 20 ? isAttrScalarRem4(vals, 15, n - 16) : (
+                        isAttrScalar5(vals, 15) &&
+                        isAttrScalarRem4(vals, 20, n - 21)
+                      )
+                    )
+                  )
+                )
+              )
+            )
+          )
+        ))
       );
     }
 
@@ -295,49 +309,7 @@ service cloud.firestore {
           'ecoFriendly', 'stainResistant', 'scratchResistant', 'antiSlipRating',
           'fireRating', 'weightGsm'
         ]) &&
-        isOptAttrScalar(m, 'rollWidth') &&
-        isOptAttrScalar(m, 'rollLength') &&
-        isOptAttrScalar(m, 'coveragePerRollSqFt') &&
-        isOptAttrScalar(m, 'patternRepeat') &&
-        isOptAttrScalar(m, 'washability') &&
-        isOptAttrScalar(m, 'backingType') &&
-        isOptAttrScalar(m, 'surfaceMaterial') &&
-        isOptAttrScalar(m, 'seamType') &&
-        isOptAttrScalar(m, 'panelWidth') &&
-        isOptAttrScalar(m, 'panelHeight') &&
-        isOptAttrScalar(m, 'thicknessMm') &&
-        isOptAttrScalar(m, 'coreMaterial') &&
-        isOptAttrScalar(m, 'finishType') &&
-        isOptAttrScalar(m, 'waterproof') &&
-        isOptAttrScalar(m, 'fireRetardant') &&
-        isOptAttrScalar(m, 'plankSize') &&
-        isOptAttrScalar(m, 'wearLayerMm') &&
-        isOptAttrScalar(m, 'boxCoverageSqFt') &&
-        isOptAttrScalar(m, 'installationSystem') &&
-        isOptAttrScalar(m, 'blindType') &&
-        isOptAttrScalar(m, 'fabricType') &&
-        isOptAttrScalar(m, 'opacity') &&
-        isOptAttrScalar(m, 'controlType') &&
-        isOptAttrScalar(m, 'customSizingSupported') &&
-        isOptAttrScalar(m, 'sheetSize') &&
-        isOptAttrScalar(m, 'bookmatchSupport') &&
-        isOptAttrScalar(m, 'filmType') &&
-        isOptAttrScalar(m, 'privacyLevel') &&
-        isOptAttrScalar(m, 'uvRejectionPercent') &&
-        isOptAttrScalar(m, 'pileHeightMm') &&
-        isOptAttrScalar(m, 'densityStitches') &&
-        isOptAttrScalar(m, 'uvResistant') &&
-        isOptAttrScalar(m, 'drainageSupport') &&
-        isOptAttrScalar(m, 'acousticRating') &&
-        isOptAttrScalar(m, 'warrantyYears') &&
-        isOptAttrScalar(m, 'washable') &&
-        isOptAttrScalar(m, 'installationType') &&
-        isOptAttrScalar(m, 'ecoFriendly') &&
-        isOptAttrScalar(m, 'stainResistant') &&
-        isOptAttrScalar(m, 'scratchResistant') &&
-        isOptAttrScalar(m, 'antiSlipRating') &&
-        isOptAttrScalar(m, 'fireRating') &&
-        isOptAttrScalar(m, 'weightGsm');
+        isAttrScalarList25(m.values(), m.size());
     }
 
     // =========================================================================
@@ -386,12 +358,13 @@ service cloud.firestore {
     }
 
     function isValidProduct(data) {
-      return data.keys().hasAll([
+      let k = data.keys();
+      return k.hasAll([
           'id', 'code', 'skuLower', 'name', 'nameLower', 'categoryId',
           'material', 'price', 'unit', 'coverageSqFt', 'availability',
           'published', 'archived', 'featured', 'createdAt', 'updatedAt'
         ]) &&
-        data.keys().hasOnly([
+        k.hasOnly([
           'id', 'code', 'skuLower', 'name', 'nameLower', 'nameHi',
           'categoryId', 'subcategoryId', 'subcategory', 'brand', 'collection',
           'catalogueName', 'description', 'material', 'color', 'colors',
@@ -410,55 +383,84 @@ service cloud.firestore {
         data.skuLower is string && data.skuLower.size() >= 2 && data.skuLower.size() <= 40 &&
         data.name is string && data.name.size() >= 2 && data.name.size() <= 180 &&
         data.nameLower is string && data.nameLower.size() >= 2 && data.nameLower.size() <= 180 &&
-        isOptString(data, 'nameHi', 200) &&
         isValidId(data.categoryId) &&
-        isOptString(data, 'subcategoryId', 80) &&
-        isOptString(data, 'subcategory', 100) &&
-        isOptString(data, 'brand', 100) &&
-        isOptString(data, 'collection', 120) &&
-        isOptString(data, 'catalogueName', 120) &&
-        isOptString(data, 'description', 2000) &&
         data.material is string && data.material.size() >= 1 && data.material.size() <= 140 &&
-        isOptString(data, 'color', 80) &&
-        (!('colors' in data) || isValidColorList12(data.colors)) &&
-        isOptString(data, 'design', 120) &&
-        isOptString(data, 'texture', 100) &&
-        isOptString(data, 'style', 100) &&
-        (!('styleTags' in data) || isBoundedStringList12(data.styleTags, 12, 80)) &&
-        (!('rooms' in data) || isBoundedStringList12(data.rooms, 10, 80)) &&
-        isOptString(data, 'width', 60) &&
-        isOptString(data, 'height', 60) &&
-        isOptString(data, 'thickness', 60) &&
-        isOptString(data, 'dimensions', 120) &&
-        isOptString(data, 'finish', 100) &&
         data.coverageSqFt is number && data.coverageSqFt > 0 && data.coverageSqFt <= 10000 &&
         data.unit in ['per roll', 'per panel', 'per sqft', 'per piece'] &&
         data.price is number && data.price > 0 && data.price <= 10000000 &&
-        isOptNumber(data, 'mrp', 0, 10000000) &&
-        isOptNumber(data, 'discountPercent', 0, 95) &&
         data.availability in ['In Stock', 'Low Stock', 'Made to Order', 'Out of Stock'] &&
-        isOptUrl(data, 'mainImage', 600) &&
-        (!('images' in data) || isSafeUrlList10(data.images)) &&
-        isOptUrl(data, 'thumbnailImage', 600) &&
-        isOptUrl(data, 'visualizerTextureImage', 600) &&
-        isOptString(data, 'installationInfo', 1500) &&
         data.featured is bool &&
-        isOptBool(data, 'trending') &&
-        isOptBool(data, 'isNew') &&
         data.published is bool &&
         data.archived is bool &&
-        isOptBool(data, 'isDemoData') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.get('trending', false) is bool &&
+        data.get('isNew', false) is bool &&
+        data.get('isDemoData', false) is bool &&
+        data.get('rightsConfirmed', false) is bool &&
+        (!k.hasAny([
+            'nameHi', 'subcategoryId', 'subcategory', 'brand', 'collection', 'catalogueName',
+            'color', 'design', 'texture', 'style', 'width', 'height', 'thickness',
+            'dimensions', 'finish', 'supplierSku', 'sourceCatalogueId', 'imageFingerprint'
+          ]) || [
+            data.get('nameHi', ''), data.get('subcategoryId', ''), data.get('subcategory', ''),
+            data.get('brand', ''), data.get('collection', ''), data.get('catalogueName', ''),
+            data.get('color', ''), data.get('design', ''), data.get('texture', ''),
+            data.get('style', ''), data.get('width', ''), data.get('height', ''),
+            data.get('thickness', ''), data.get('dimensions', ''), data.get('finish', ''),
+            data.get('supplierSku', ''), data.get('sourceCatalogueId', ''), data.get('imageFingerprint', '')
+          ].join('\n').size() <= 2200) &&
+        (!k.hasAny(['description', 'installationInfo', 'mrp', 'discountPercent', 'sourcePageNumber']) || (
+          (!('description' in data) || (data.description is string && data.description.size() <= 2000)) &&
+          (!('installationInfo' in data) || (data.installationInfo is string && data.installationInfo.size() <= 1500)) &&
+          (!('mrp' in data) || (data.mrp is number && data.mrp >= 0 && data.mrp <= 10000000)) &&
+          (!('discountPercent' in data) || (data.discountPercent is number && data.discountPercent >= 0 && data.discountPercent <= 95)) &&
+          (!('sourcePageNumber' in data) || (data.sourcePageNumber is number && data.sourcePageNumber >= 0 && data.sourcePageNumber <= 5000))
+        )) &&
+        (!('mainImage' in data) || isSafeUrlValue(data.mainImage, 600)) &&
+        (!('thumbnailImage' in data) || isSafeUrlValue(data.thumbnailImage, 600)) &&
+        (!('visualizerTextureImage' in data) || isSafeUrlValue(data.visualizerTextureImage, 600)) &&
+        (!('images' in data) || isSafeUrlList10(data.images)) &&
+        (!('colors' in data) || isValidColorList12(data.colors)) &&
+        (!('styleTags' in data) || isBoundedStringList12(data.styleTags, 12, 80)) &&
+        (!('rooms' in data) || isBoundedStringList12(data.rooms, 10, 80)) &&
         (!('searchKeywords' in data) || isBoundedStringList30(data.searchKeywords, 30, 80)) &&
         (!('attributes' in data) || isValidProductAttributes(data.attributes)) &&
-        isOptString(data, 'supplierSku', 60) &&
-        isOptString(data, 'sourceCatalogueId', 80) &&
-        isOptNumber(data, 'sourcePageNumber', 0, 5000) &&
         (!('cropCoordinates' in data) || isValidCropCoordinates(data.cropCoordinates)) &&
-        (!('mediaGallery' in data) || isValidMediaGallery(data.mediaGallery)) &&
-        isOptString(data, 'imageFingerprint', 120) &&
-        isOptBool(data, 'rightsConfirmed') &&
-        data.createdAt is timestamp &&
-        data.updatedAt is timestamp;
+        (!('mediaGallery' in data) || isValidMediaGallery(data.mediaGallery));
+    }
+
+    function canCreateProduct(productId, d) {
+      return isVerified() &&
+        isValidId(productId) &&
+        d.get('id', '') == productId &&
+        d.get('createdAt', null) == request.time &&
+        d.get('updatedAt', null) == request.time &&
+        (isVerifiedSuperAdmin() || isVerifiedStaffAssignedCategory(d.get('categoryId', ''))) &&
+        isValidProduct(d);
+    }
+
+    function canRoleUpdateProduct(d, prev) {
+      let changed = d.diff(prev).affectedKeys();
+      return (isVerifiedSuperAdmin() && !changed.hasAny(['id', 'createdAt', 'isDemoData'])) ||
+        (isVerifiedStaffAssignedCategory(prev.categoryId) &&
+          d.get('categoryId', '') == prev.categoryId &&
+          changed.hasOnly([
+            'name', 'nameLower', 'nameHi', 'description', 'availability',
+            'mainImage', 'images', 'thumbnailImage', 'visualizerTextureImage',
+            'installationInfo', 'published', 'archived', 'searchKeywords',
+            'attributes', 'mediaGallery', 'updatedAt'
+          ]));
+    }
+
+    function canUpdateProduct(productId, d, prev) {
+      return isVerified() &&
+        isValidId(productId) &&
+        d.get('id', '') == prev.id &&
+        d.get('createdAt', null) == prev.createdAt &&
+        d.get('updatedAt', null) == request.time &&
+        canRoleUpdateProduct(d, prev) &&
+        isValidProduct(d);
     }
 
     function isValidProductCommercial(data) {
@@ -834,8 +836,9 @@ service cloud.firestore {
     }
 
     function isValidProductDraft(data) {
-      return data.keys().hasAll(['id', 'sourceType', 'name', 'categoryId', 'unit', 'availability', 'status', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly([
+      let k = data.keys();
+      return k.hasAll(['id', 'sourceType', 'name', 'categoryId', 'unit', 'availability', 'status', 'createdAt', 'updatedAt']) &&
+        k.hasOnly([
           'id', 'importJobId', 'sourceType', 'sourceCatalogueId', 'sourceCatalogueName',
           'sourcePageNumber', 'cropCoordinates', 'code', 'supplierSku', 'name', 'nameHi',
           'categoryId', 'subcategory', 'brand', 'collection', 'material', 'color', 'design',
@@ -845,44 +848,81 @@ service cloud.firestore {
           'validationFlags', 'status', 'rightsConfirmed', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
-        isOptString(data, 'importJobId', 128) &&
         data.sourceType in ['pdf', 'excel', 'csv', 'images', 'zip', 'manual'] &&
-        isOptString(data, 'sourceCatalogueId', 128) &&
-        isOptString(data, 'sourceCatalogueName', 140) &&
-        isOptNumber(data, 'sourcePageNumber', 0, 5000) &&
-        (!('cropCoordinates' in data) || isValidCropCoordinates(data.cropCoordinates)) &&
-        isOptString(data, 'code', 40) &&
-        isOptString(data, 'supplierSku', 60) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 180 &&
-        isOptString(data, 'nameHi', 200) &&
         isValidId(data.categoryId) &&
-        isOptString(data, 'subcategory', 100) &&
-        isOptString(data, 'brand', 100) &&
-        isOptString(data, 'collection', 120) &&
-        isOptString(data, 'material', 140) &&
-        isOptString(data, 'color', 80) &&
-        isOptString(data, 'design', 120) &&
-        isOptString(data, 'texture', 100) &&
-        isOptString(data, 'style', 100) &&
-        isOptString(data, 'dimensions', 120) &&
-        isOptNumber(data, 'coverageSqFt', 0, 10000) &&
         data.unit in ['per roll', 'per panel', 'per sqft', 'per piece'] &&
-        (!('purchasePrice' in data) || data.purchasePrice == null || (data.purchasePrice is number && data.purchasePrice >= 0 && data.purchasePrice <= 10000000)) &&
-        (!('sellingPrice' in data) || data.sellingPrice == null || (data.sellingPrice is number && data.sellingPrice >= 0 && data.sellingPrice <= 10000000)) &&
-        (!('mrp' in data) || data.mrp == null || (data.mrp is number && data.mrp >= 0 && data.mrp <= 10000000)) &&
         data.availability in ['In Stock', 'Low Stock', 'Made to Order', 'Out of Stock'] &&
-        isOptUrl(data, 'mainImage', 600) &&
+        data.status in ['draft', 'approved', 'rejected', 'published'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.get('rightsConfirmed', false) is bool &&
+        (!k.hasAny([
+            'importJobId', 'sourceCatalogueId', 'sourceCatalogueName', 'code', 'supplierSku',
+            'nameHi', 'subcategory', 'brand', 'collection', 'material', 'color',
+            'design', 'texture', 'style', 'dimensions', 'imageFingerprint'
+          ]) || [
+            data.get('importJobId', ''), data.get('sourceCatalogueId', ''), data.get('sourceCatalogueName', ''),
+            data.get('code', ''), data.get('supplierSku', ''), data.get('nameHi', ''),
+            data.get('subcategory', ''), data.get('brand', ''), data.get('collection', ''),
+            data.get('material', ''), data.get('color', ''), data.get('design', ''),
+            data.get('texture', ''), data.get('style', ''), data.get('dimensions', ''),
+            data.get('imageFingerprint', '')
+          ].join('\n').size() <= 2200) &&
+        (!k.hasAny(['description', 'sourcePageNumber', 'coverageSqFt', 'purchasePrice', 'sellingPrice', 'mrp']) || (
+          (!('description' in data) || (data.description is string && data.description.size() <= 2000)) &&
+          (!('sourcePageNumber' in data) || (data.sourcePageNumber is number && data.sourcePageNumber >= 0 && data.sourcePageNumber <= 5000)) &&
+          (!('coverageSqFt' in data) || (data.coverageSqFt is number && data.coverageSqFt >= 0 && data.coverageSqFt <= 10000)) &&
+          (!('purchasePrice' in data) || data.purchasePrice == null || (data.purchasePrice is number && data.purchasePrice >= 0 && data.purchasePrice <= 10000000)) &&
+          (!('sellingPrice' in data) || data.sellingPrice == null || (data.sellingPrice is number && data.sellingPrice >= 0 && data.sellingPrice <= 10000000)) &&
+          (!('mrp' in data) || data.mrp == null || (data.mrp is number && data.mrp >= 0 && data.mrp <= 10000000))
+        )) &&
+        (!('mainImage' in data) || isSafeUrlValue(data.mainImage, 600)) &&
+        (!('cropCoordinates' in data) || isValidCropCoordinates(data.cropCoordinates)) &&
         (!('mediaGallery' in data) || isValidMediaGallery(data.mediaGallery)) &&
-        isOptString(data, 'imageFingerprint', 120) &&
-        isOptString(data, 'description', 2000) &&
         (!('rooms' in data) || isBoundedStringList12(data.rooms, 10, 80)) &&
         (!('styleTags' in data) || isBoundedStringList12(data.styleTags, 12, 80)) &&
         (!('attributes' in data) || isValidProductAttributes(data.attributes)) &&
-        (!('validationFlags' in data) || isBoundedStringList30(data.validationFlags, 25, 160)) &&
-        data.status in ['draft', 'approved', 'rejected', 'published'] &&
-        isOptBool(data, 'rightsConfirmed') &&
-        data.createdAt is timestamp &&
-        data.updatedAt is timestamp;
+        (!('validationFlags' in data) || isBoundedStringList30(data.validationFlags, 25, 160));
+    }
+
+    function canCreateProductDraft(draftId, d) {
+      return isVerified() &&
+        isValidId(draftId) &&
+        d.get('id', '') == draftId &&
+        d.get('createdAt', null) == request.time &&
+        d.get('updatedAt', null) == request.time &&
+        (
+          isVerifiedSuperAdmin() ||
+          (isVerifiedStaffAssignedCategory(d.get('categoryId', '')) &&
+            (!('purchasePrice' in d) || d.purchasePrice == null))
+        ) &&
+        isValidProductDraft(d);
+    }
+
+    function canRoleUpdateProductDraft(d, prev) {
+      let changed = d.diff(prev).affectedKeys();
+      return (isVerifiedSuperAdmin() &&
+          !changed.hasAny(['id', 'importJobId', 'sourceType', 'sourceCatalogueId', 'sourceCatalogueName', 'createdAt'])) ||
+        (isVerifiedStaffAssignedCategories(prev.categoryId, d.get('categoryId', '')) &&
+          changed.hasOnly([
+            'code', 'supplierSku', 'name', 'nameHi', 'categoryId', 'subcategory',
+            'brand', 'collection', 'material', 'color', 'design', 'texture', 'style',
+            'dimensions', 'coverageSqFt', 'unit', 'sellingPrice',
+            'mrp', 'availability', 'mainImage', 'mediaGallery', 'imageFingerprint',
+            'description', 'rooms', 'styleTags', 'attributes', 'validationFlags',
+            'status', 'rightsConfirmed', 'cropCoordinates', 'sourcePageNumber', 'updatedAt'
+          ]));
+    }
+
+    function canUpdateProductDraft(draftId, d, prev) {
+      return isVerified() &&
+        isValidId(draftId) &&
+        d.get('id', '') == prev.id &&
+        d.get('createdAt', null) == prev.createdAt &&
+        d.get('updatedAt', null) == request.time &&
+        canRoleUpdateProductDraft(d, prev) &&
+        isValidProductDraft(d);
     }
 
     function isValidImportJob(data) {
@@ -1126,44 +1166,8 @@ service cloud.firestore {
       );
       allow list: if (resource.data.published == true && resource.data.archived == false) ||
         isAdminOrStaff();
-      allow create: if isValidId(productId) &&
-        isValidProduct(incoming()) &&
-        incoming().id == productId &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time && (
-          isSuperAdmin() ||
-          isStaffAssignedCategory(incoming().categoryId)
-        );
-      allow update: if isValidId(productId) &&
-        isValidProduct(incoming()) &&
-        incoming().id == existing().id &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time && (
-          // Action: Super Admin full product update
-          (isSuperAdmin() &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'code', 'skuLower', 'name', 'nameLower', 'nameHi', 'categoryId',
-              'subcategoryId', 'subcategory', 'brand', 'collection', 'catalogueName',
-              'description', 'material', 'color', 'colors', 'design', 'texture',
-              'style', 'styleTags', 'rooms', 'width', 'height', 'thickness',
-              'dimensions', 'finish', 'coverageSqFt', 'unit', 'price', 'mrp',
-              'discountPercent', 'availability', 'mainImage', 'images',
-              'thumbnailImage', 'visualizerTextureImage', 'installationInfo',
-              'featured', 'trending', 'isNew', 'published', 'archived',
-              'searchKeywords', 'attributes', 'supplierSku', 'sourceCatalogueId',
-              'sourcePageNumber', 'cropCoordinates', 'mediaGallery',
-              'imageFingerprint', 'rightsConfirmed', 'updatedAt'
-            ])) ||
-          // Action: Assigned Staff updates product specs/stock/publish state
-          (isStaffAssignedCategory(existing().categoryId) &&
-            incoming().categoryId == existing().categoryId &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'name', 'nameLower', 'nameHi', 'description', 'availability',
-              'mainImage', 'images', 'thumbnailImage', 'visualizerTextureImage',
-              'installationInfo', 'published', 'archived', 'searchKeywords',
-              'attributes', 'mediaGallery', 'updatedAt'
-            ]))
-        );
+      allow create: if canCreateProduct(productId, request.resource.data);
+      allow update: if canUpdateProduct(productId, request.resource.data, resource.data);
       allow delete: if isValidId(productId) && isSuperAdmin();
     }
 
@@ -1589,48 +1593,19 @@ service cloud.firestore {
     // Unpublished Product Drafts Review Queue — Super Admin or Category-Scoped Staff ONLY
     // Staff cannot read/write drafts outside assignedCategories and cannot set/edit purchasePrice
     match /productDrafts/{draftId} {
-      allow get: if isValidId(draftId) && (
-        isSuperAdmin() ||
-        (isStaff() && (resource == null || isStaffAssignedCategory(existing().categoryId)))
+      allow get: if isVerified() && isValidId(draftId) && (
+        isVerifiedSuperAdmin() ||
+        (resource == null ? isVerifiedStaff() : isVerifiedStaffAssignedCategory(resource.data.categoryId))
       );
-      allow list: if isSuperAdmin() || (isStaff() && isStaffAssignedCategory(resource.data.categoryId));
-      allow create: if isValidId(draftId) &&
-        isValidProductDraft(incoming()) &&
-        incoming().id == draftId &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time && (
-          isSuperAdmin() ||
-          (isStaffAssignedCategory(incoming().categoryId) &&
-            (!('purchasePrice' in incoming()) || incoming().purchasePrice == null))
-        );
-      allow update: if isValidId(draftId) &&
-        isValidProductDraft(incoming()) &&
-        incoming().id == existing().id &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time && (
-          (isSuperAdmin() &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'code', 'supplierSku', 'name', 'nameHi', 'categoryId', 'subcategory',
-              'brand', 'collection', 'material', 'color', 'design', 'texture', 'style',
-              'dimensions', 'coverageSqFt', 'unit', 'purchasePrice', 'sellingPrice',
-              'mrp', 'availability', 'mainImage', 'mediaGallery', 'imageFingerprint',
-              'description', 'rooms', 'styleTags', 'attributes', 'validationFlags',
-              'status', 'rightsConfirmed', 'cropCoordinates', 'sourcePageNumber', 'updatedAt'
-            ])) ||
-          (isStaffAssignedCategory(existing().categoryId) &&
-            isStaffAssignedCategory(incoming().categoryId) &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'code', 'supplierSku', 'name', 'nameHi', 'categoryId', 'subcategory',
-              'brand', 'collection', 'material', 'color', 'design', 'texture', 'style',
-              'dimensions', 'coverageSqFt', 'unit', 'sellingPrice',
-              'mrp', 'availability', 'mainImage', 'mediaGallery', 'imageFingerprint',
-              'description', 'rooms', 'styleTags', 'attributes', 'validationFlags',
-              'status', 'rightsConfirmed', 'cropCoordinates', 'sourcePageNumber', 'updatedAt'
-            ]))
-        );
-      allow delete: if isValidId(draftId) && (
-        isSuperAdmin() ||
-        (resource != null && isStaffAssignedCategory(existing().categoryId))
+      allow list: if isVerified() && (
+        isVerifiedSuperAdmin() ||
+        isVerifiedStaffAssignedCategory(resource.data.categoryId)
+      );
+      allow create: if canCreateProductDraft(draftId, request.resource.data);
+      allow update: if canUpdateProductDraft(draftId, request.resource.data, resource.data);
+      allow delete: if isVerified() && isValidId(draftId) && (
+        isVerifiedSuperAdmin() ||
+        (resource != null && isVerifiedStaffAssignedCategory(resource.data.categoryId))
       );
     }
 

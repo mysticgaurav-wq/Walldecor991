@@ -26,7 +26,7 @@ service firebase.storage {
     }
 
     function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn() && request.auth.token.get('email_verified', false) == true;
     }
 
     function isValidId(id) {
@@ -46,18 +46,18 @@ service firebase.storage {
 
     function isSuperAdmin() {
       return isVerified() && (
-        request.auth.token.email == 'aravavin@gmail.com' ||
-        request.auth.token.role == 'super_admin' ||
+        request.auth.token.get('email', '') == 'aravavin@gmail.com' ||
+        request.auth.token.get('role', '') == 'super_admin' ||
         firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid))
       );
     }
 
     function isStaff() {
       return isVerified() && (
-        request.auth.token.role == 'staff' ||
+        request.auth.token.get('role', '') == 'staff' ||
         (
           firestore.exists(/databases/(default)/documents/staff/$(request.auth.uid)) &&
-          firestore.get(/databases/(default)/documents/staff/$(request.auth.uid)).data.active == true
+          firestore.get(/databases/(default)/documents/staff/$(request.auth.uid)).data.get('active', false) == true
         )
       );
     }

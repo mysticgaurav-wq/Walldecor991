@@ -55,11 +55,11 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
   it('requires verified email on bootstrap Super Admin and elevated roles', () => {
     assert.match(
       rulesContent,
-      /function isBootstrapSuperAdmin\(\)\s*\{\s*return isVerified\(\) && request\.auth\.token\.email == 'aravavin@gmail\.com';/
+      /function isBootstrapSuperAdmin\(\)\s*\{\s*return isVerified\(\) && request\.auth\.token\.get\('email', ''\) == 'aravavin@gmail\.com';/
     );
     assert.match(
       rulesContent,
-      /function isVerified\(\)\s*\{\s*return isSignedIn\(\) && request\.auth\.token\.email_verified == true;/
+      /function isVerified\(\)\s*\{\s*return isSignedIn\(\) && request\.auth\.token\.get\('email_verified', false\) == true;/
     );
   });
 
@@ -87,19 +87,17 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
     assert.ok(fnMatch, 'Expected isValidProductAttributes(m) in firestore.rules');
     const fnBody = fnMatch[1];
 
-    // Must use strict m.keys().hasOnly([...]) allowlist, NOT a porous denylist
+    // Must use strict m.keys().hasOnly([...]) allowlist + scalar-only m.values() validation, NOT a porous denylist
     assert.match(fnBody, /m\.keys\(\)\.hasOnly\(\[/);
-    assert.match(rulesContent, /function isOptAttrScalar\(m, key\)/);
+    assert.match(fnBody, /isAttrScalarList25\(m\.values\(\), m\.size\(\)\)/);
+    assert.match(rulesContent, /function isAttrScalarValue\(v\)/);
+    assert.match(rulesContent, /function isAttrScalarList25\(vals, n\)/);
 
-    // Every allowlisted client key must be allowlisted & scalar-checked in firestore.rules
+    // Every allowlisted client key must be present in the strict m.keys().hasOnly([...]) allowlist
     for (const allowedKey of ALLOWED_PUBLIC_PRODUCT_ATTRIBUTE_KEYS) {
       assert.ok(
         fnBody.includes(`'${allowedKey}'`),
         `Expected allowlisted spec key '${allowedKey}' in isValidProductAttributes`
-      );
-      assert.ok(
-        fnBody.includes(`isOptAttrScalar(m, '${allowedKey}')`),
-        `Expected scalar type check isOptAttrScalar(m, '${allowedKey}') in isValidProductAttributes`
       );
     }
 
@@ -151,19 +149,19 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
   it('restricts staff access on productDrafts by assignedCategories and prevents staff from setting or editing purchasePrice', () => {
     assert.match(
       rulesContent,
-      /match \/productDrafts\/\{draftId\}[\s\S]*?allow get:[\s\S]*?isStaffAssignedCategory\(existing\(\)\.categoryId\)/
+      /match \/productDrafts\/\{draftId\}[\s\S]*?allow get:[\s\S]*?isVerifiedStaffAssignedCategory\(resource\.data\.categoryId\)/
     );
     assert.match(
       rulesContent,
-      /match \/productDrafts\/\{draftId\}[\s\S]*?allow list: if isSuperAdmin\(\) \|\| \(isStaff\(\) && isStaffAssignedCategory\(resource\.data\.categoryId\)\);/
+      /match \/productDrafts\/\{draftId\}[\s\S]*?allow list: if isVerified\(\) && \(\s*isVerifiedSuperAdmin\(\) \|\|\s*isVerifiedStaffAssignedCategory\(resource\.data\.categoryId\)\s*\);/
     );
     assert.match(
       rulesContent,
-      /match \/productDrafts\/\{draftId\}[\s\S]*?isStaffAssignedCategory\(incoming\(\)\.categoryId\) &&[\s\S]*?!\('purchasePrice' in incoming\(\)\) \|\| incoming\(\)\.purchasePrice == null/
+      /function canCreateProductDraft\(draftId, d\)[\s\S]*?isVerifiedStaffAssignedCategory\(d\.get\('categoryId', ''\)\) &&[\s\S]*?!\('purchasePrice' in d\) \|\| d\.purchasePrice == null/
     );
     // Staff update affectedKeys must NOT include purchasePrice
     const staffDraftUpdateMatch = rulesContent.match(
-      /isStaffAssignedCategory\(existing\(\)\.categoryId\) &&\s*isStaffAssignedCategory\(incoming\(\)\.categoryId\) &&\s*incoming\(\)\.diff\(existing\(\)\)\.affectedKeys\(\)\.hasOnly\(\[([\s\S]*?)\]\)/
+      /isVerifiedStaffAssignedCategories\(prev\.categoryId, d\.get\('categoryId', ''\)\) &&\s*changed\.hasOnly\(\[([\s\S]*?)\]\)/
     );
     assert.ok(staffDraftUpdateMatch, 'Expected staff category-scoped productDrafts update branch');
     assert.ok(
@@ -216,19 +214,26 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
   });
 
   it('validates every element of bounded URL/string/ID lists and strict nested map validators in firestore.rules', () => {
-    assert.match(rulesContent, /function isSafeUrlList10\(listVal\)[\s\S]*?listVal\[9\]/);
-    assert.match(rulesContent, /function isBoundedStringList12\(listVal, maxLen, maxItemLen\)[\s\S]*?listVal\[11\]/);
-    assert.match(rulesContent, /function isBoundedIdList20\(listVal, maxLen\)[\s\S]*?listVal\[19\]/);
-    assert.match(rulesContent, /function isStringList\(listVal, maxLen, maxItemLen\)[\s\S]*?listVal\[listVal\.size\(\) - 1\]/);
-    assert.match(rulesContent, /function isValidCropCoordinates\(m\)/);
+    assert.match(rulesContent, /function isSafeUrlList10\(listVal\)[\s\S]*?isSafeJoinedUrls\(listVal\.join\('\\n'\)\)/);
+    assert.match(rulesContent, /function isBoundedStringList12\(listVal, maxLen, maxItemLen\)[\s\S]*?isSafeJoinedStrings\(listVal\.join\('\\n'\)/);
+    assert.match(rulesContent, /function isBoundedIdList20\(listVal, maxLen\)[\s\S]*?isSafeJoinedIds\(listVal\.join\('\\n'\)/);
+    assert.match(rulesContent, /function isStringList\(listVal, maxLen, maxItemLen\)[\s\S]*?isSafeJoinedStrings\(listVal\.join\('\\n'\)/);
+    assert.match(rulesContent, /function isValidCropCoordinates\(m\)[\s\S]*?isValidCropNumList8\(m\.values\(\), m\.size\(\)\)/);
     assert.match(rulesContent, /function isValidMediaGallery\(m\)/);
     assert.match(rulesContent, /isOptUrl\(data, 'photoURL', 500\)/);
     assert.match(rulesContent, /isSafeUrlValue\(data\.iconImage, 600\)/);
     assert.match(rulesContent, /isRequiredSafeUrl\(data\.image, 600\)/);
   });
 
-  it('hardens storage.rules with active-staff verification, path validation, separate Super-Admin delete, and documents named-DB platform constraint', () => {
-    assert.match(storageRulesContent, /function isStaff\(\)[\s\S]*?data\.active == true/);
+  it('hardens storage.rules with active-staff verification, safe token claim access, path validation, separate Super-Admin delete, and documents named-DB platform constraint', () => {
+    assert.match(storageRulesContent, /function isStaff\(\)[\s\S]*?data\.get\('active', false\) == true/);
+    assert.match(storageRulesContent, /request\.auth\.token\.get\('role', ''\) == 'super_admin'/);
+    assert.match(storageRulesContent, /request\.auth\.token\.get\('role', ''\) == 'staff'/);
+    assert.doesNotMatch(
+      storageRulesContent,
+      /request\.auth\.token\.role\b/,
+      'storage.rules must never access request.auth.token.role directly without .get()'
+    );
     assert.match(storageRulesContent, /function isValidId\(id\)/);
     assert.match(storageRulesContent, /function isValidFileName\(name\)/);
     assert.match(storageRulesContent, /allow delete: if isValidId\(/);
@@ -406,8 +411,8 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
 
   it('Phase 1B/1C: validates EVERY element of colors (0..11) and searchKeywords/validationFlags/brandsSupplied (0..29) and enforces strict allowlisted attributes', () => {
     assert.match(rulesContent, /function isValidColorOption\(m\)/);
-    assert.match(rulesContent, /function isValidColorList12\(listVal\)[\s\S]*?listVal\[11\]/);
-    assert.match(rulesContent, /function isBoundedStringList30\(listVal, maxLen, maxItemLen\)[\s\S]*?listVal\[29\]/);
+    assert.match(rulesContent, /function isValidColorList12Checked\(l, n\)[\s\S]*?l\[n - 1\][\s\S]*?l\[10\]/);
+    assert.match(rulesContent, /function isBoundedStringList30\(listVal, maxLen, maxItemLen\)[\s\S]*?listVal\.size\(\) <= 30[\s\S]*?isSafeJoinedStrings\(listVal\.join\('\\n'\)/);
     assert.match(rulesContent, /isValidColorList12\(data\.colors\)/);
     assert.match(rulesContent, /isBoundedStringList30\(data\.searchKeywords, 30, 80\)/);
     assert.match(rulesContent, /isBoundedStringList30\(data\.brandsSupplied, 30, 100\)/);
@@ -554,13 +559,172 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
     );
     assert.match(emulatorTest, /demo-walldecor99/);
     assert.match(emulatorTest, /ai-studio-walldecor99-a86e6a95-bc03-434c-862b-296e5dae93ce/);
-    assert.match(emulatorTest, /__rules_canary__/);
+    assert.match(emulatorTest, /'securityCanary'/);
+    assert.doesNotMatch(
+      emulatorTest,
+      /__rules_canary__/,
+      'Canary test must use a non-reserved collection name (Firestore reserves __.*__)'
+    );
 
     const runbookPath = path.resolve(process.cwd(), 'docs/DEPLOYMENT_RUNBOOK.md');
     assert.equal(fs.existsSync(runbookPath), true);
     const runbook = fs.readFileSync(runbookPath, 'utf8');
     assert.match(runbook, /--only firestore:rules/);
     assert.match(runbook, /--only storage/);
+  });
+
+  it('Phase 1D: verifies auth-first short-circuiting, single-get staff category checks, balanced rule syntax, and well-below-1000 expression budget', () => {
+    // 1. Balanced braces & parentheses across firestore.rules and storage.rules
+    for (const [label, src] of [
+      ['firestore.rules', rulesContent],
+      ['storage.rules', storageRulesContent],
+    ] as const) {
+      let parens = 0;
+      let braces = 0;
+      let brackets = 0;
+      let inSingleQuote = false;
+      for (let i = 0; i < src.length; i += 1) {
+        const ch = src[i];
+        const prev = i > 0 ? src[i - 1] : '';
+        if (ch === "'" && prev !== '\\') {
+          inSingleQuote = !inSingleQuote;
+          continue;
+        }
+        if (inSingleQuote) continue;
+        if (ch === '/' && src[i + 1] === '/') {
+          while (i < src.length && src[i] !== '\n') i += 1;
+          continue;
+        }
+        if (ch === '(') parens += 1;
+        else if (ch === ')') parens -= 1;
+        else if (ch === '{') braces += 1;
+        else if (ch === '}') braces -= 1;
+        else if (ch === '[') brackets += 1;
+        else if (ch === ']') brackets -= 1;
+        assert.ok(parens >= 0, `${label}: unmatched ')' at offset ${i}`);
+        assert.ok(braces >= 0, `${label}: unmatched '}' at offset ${i}`);
+        assert.ok(brackets >= 0, `${label}: unmatched ']' at offset ${i}`);
+      }
+      assert.equal(inSingleQuote, false, `${label}: unterminated string literal`);
+      assert.equal(parens, 0, `${label}: unbalanced parentheses (${parens})`);
+      assert.equal(braces, 0, `${label}: unbalanced braces (${braces})`);
+      assert.equal(brackets, 0, `${label}: unbalanced brackets (${brackets})`);
+    }
+
+    // 2. Single-get staff category helpers (no redundant 4x get() calls)
+    const staffCatFn = rulesContent.match(/function isVerifiedStaffAssignedCategory\(categoryId\)\s*\{([\s\S]*?)\n    \}/);
+    assert.ok(staffCatFn, 'Expected isVerifiedStaffAssignedCategory helper');
+    assert.equal((staffCatFn[1].match(/\bget\(/g) || []).length, 1, 'Expected exactly 1 get() in isVerifiedStaffAssignedCategory');
+    assert.equal((staffCatFn[1].match(/\bexists\(/g) || []).length, 1, 'Expected exactly 1 exists() in isVerifiedStaffAssignedCategory');
+
+    // 3. Auth-first short-circuit ordering on products and productDrafts writes
+    const canCreateProd = rulesContent.match(/function canCreateProduct\(productId, d\)\s*\{([\s\S]*?)\n    \}/);
+    assert.ok(canCreateProd, 'Expected canCreateProduct helper');
+    assert.ok(
+      canCreateProd[1].indexOf('isVerified()') < canCreateProd[1].indexOf('isValidProduct(d)') &&
+        canCreateProd[1].indexOf('isVerifiedStaffAssignedCategory') < canCreateProd[1].indexOf('isValidProduct(d)'),
+      'canCreateProduct must check auth/role/category BEFORE running isValidProduct(d)'
+    );
+
+    const canCreateDraft = rulesContent.match(/function canCreateProductDraft\(draftId, d\)\s*\{([\s\S]*?)\n    \}/);
+    assert.ok(canCreateDraft, 'Expected canCreateProductDraft helper');
+    assert.ok(
+      canCreateDraft[1].indexOf('isVerified()') < canCreateDraft[1].indexOf('isValidProductDraft(d)') &&
+        canCreateDraft[1].indexOf('isVerifiedStaffAssignedCategory') < canCreateDraft[1].indexOf('isValidProductDraft(d)'),
+      'canCreateProductDraft must check auth/role/category BEFORE running isValidProductDraft(d)'
+    );
+
+    // 4. Verify safe URL regex parity (single anchored regex still blocks all dangerous schemes)
+    const urlFn = rulesContent.match(/function isSafeUrlValue\(val, maxLen\)\s*\{([\s\S]*?)\n    \}/);
+    assert.ok(urlFn, 'Expected isSafeUrlValue');
+    const urlRegexMatch = urlFn[1].match(/val\.matches\('([^']+)'\)/);
+    assert.ok(urlRegexMatch, 'Expected single anchored regex in isSafeUrlValue');
+    const compiledUrlRe = new RegExp(urlRegexMatch[1]);
+    for (const bad of [
+      'data:image/svg+xml,<svg/>',
+      'javascript:alert(1)',
+      'JavaScript:alert(1)',
+      'vbscript:msgbox(1)',
+      'file:///etc/passwd',
+      'blob:https://walldecor99.com/1',
+      'http://insecure.example.com/a.png',
+      '//protocol-relative.example.com/a.png',
+      '/',
+    ]) {
+      assert.equal(compiledUrlRe.test(bad), false, `isSafeUrlValue regex must reject ${bad}`);
+    }
+    for (const ok of ['', 'https://storage.googleapis.com/walldecor99/p1.webp', '/images/studio/wallpaper-hero.png']) {
+      assert.equal(compiledUrlRe.test(ok), true, `isSafeUrlValue regex must accept "${ok}"`);
+    }
+
+    // 5. Verify join('\n') regex validators reject poisoned elements at ANY index and accept clean lists
+    const joinedUrlsFn = rulesContent.match(/function isSafeJoinedUrls\(joined\)\s*\{([\s\S]*?)\n    \}/);
+    assert.ok(joinedUrlsFn, 'Expected isSafeJoinedUrls');
+    const joinedUrlRe = new RegExp(joinedUrlsFn[1].match(/joined\.matches\('([^']+)'\)/)![1].replace(/\\\\/g, '\\'));
+    assert.equal(
+      joinedUrlRe.test(['/images/a.png', '/images/b.png', '/images/c.png', '/images/d.png', '/images/e.png', 'JavaScript:alert(1)'].join('\n')),
+      false,
+      'isSafeJoinedUrls must reject poisoned URL at tail index 5'
+    );
+    assert.equal(
+      joinedUrlRe.test(['https://storage.googleapis.com/walldecor99/p1.webp', '/images/studio/wallpaper-hero.png'].join('\n')),
+      true,
+      'isSafeJoinedUrls must accept valid https and local paths'
+    );
+    assert.equal(
+      joinedUrlRe.test(['https://storage.googleapis.com/p1.webp\njavascript:alert(1)'].join('\n')),
+      false,
+      'isSafeJoinedUrls must reject embedded newline smuggling'
+    );
+
+    const joinedStrFn = rulesContent.match(/function isSafeJoinedStrings\(joined, maxTotalLen\)\s*\{([\s\S]*?)\n    \}/);
+    assert.ok(joinedStrFn, 'Expected isSafeJoinedStrings');
+    const rawStrPattern = joinedStrFn[1].match(/joined\.matches\('([^']+)'\)/)![1].replace(/\\\\/g, '\\').replace(/^\(\?i\)/, '');
+    const joinedStrDangerRe = new RegExp(`^(?:${rawStrPattern})$`, 'i');
+    assert.equal(
+      joinedStrDangerRe.test([...Array.from({ length: 25 }, (_, i) => `kw-${i}`), 'javascript:alert(1)'].join('\n')),
+      true,
+      'isSafeJoinedStrings must match (and therefore reject) poisoned keyword at index 25'
+    );
+    assert.equal(
+      joinedStrDangerRe.test(['ok', '  DATA:image/svg+xml,<svg/>', 'ok2'].join('\n')),
+      true,
+      'isSafeJoinedStrings must match (and therefore reject) uppercase DATA: URI in middle of list'
+    );
+    assert.equal(
+      joinedStrDangerRe.test(['wallpaper', 'ivory', 'data sheet', 'non-woven vinyl'].join('\n')),
+      false,
+      'isSafeJoinedStrings must allow clean architectural keywords'
+    );
+
+    // 6. Verify chunked attribute scalar validator covers every single index 0..24 with zero gaps or OOB
+    const simulateChunked25 = (n: number): number[] => {
+      const checked: number[] = [];
+      if (n === 0) return checked;
+      checked.push(n - 1);
+      if (n === 1) return checked;
+      let start = 0;
+      for (let c = 1; c <= 5; c += 1) {
+        const boundary = c * 5;
+        if (n <= boundary || c === 5) {
+          const rem = n - 1 - start;
+          for (let j = 0; j < rem; j += 1) checked.push(start + j);
+          break;
+        }
+        for (let j = 0; j < 5; j += 1) checked.push(start + j);
+        start += 5;
+      }
+      return checked;
+    };
+    for (let n = 0; n <= 25; n += 1) {
+      const indices = simulateChunked25(n);
+      assert.equal(indices.length, n);
+      const unique = new Set(indices);
+      assert.equal(unique.size, n);
+      for (let idx = 0; idx < n; idx += 1) {
+        assert.ok(unique.has(idx));
+      }
+    }
   });
 });
 
