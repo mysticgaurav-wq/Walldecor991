@@ -797,6 +797,258 @@ describe('WALLDECOR99 Firebase Emulator Security Rules Integration Suite (Isolat
   });
 
   // =========================================================================
+  // 7b. Phase 1E Regression: Maximum-Field Valid Products & Drafts (Create & Update)
+  // =========================================================================
+  it('Phase 1E Regression: allows complete valid products and drafts with maximum supported fields, arrays, and nested maps while rejecting malicious updates', async () => {
+    const adminDb = getAuthNamedDb('bootstrap-admin', { email: 'aravavin@gmail.com', email_verified: true });
+    const staffWpDb = getAuthNamedDb('staff-wp', { email: 'staff-wp@walldecor99.com', email_verified: true });
+
+    const maxValidProduct = makeBaseProduct('prod-valid-max', {
+      nameHi: 'लक्जरी वॉलपेपर',
+      subcategoryId: 'sub-vinyl',
+      subcategory: 'Textured Vinyl',
+      brand: 'FERROLI',
+      collection: 'Royal Atelier 2026',
+      catalogueName: 'FERROLI Master Vol. 4',
+      description: 'Architectural non-woven embossed wallpaper engineered for luxury residences and hospitality suites.',
+      color: 'Warm Ivory',
+      design: 'Botanical Damask',
+      texture: 'Silk Embossed',
+      style: 'Modern Luxury',
+      width: '53cm',
+      height: '10m',
+      thickness: '0.45mm',
+      dimensions: '53cm x 10m',
+      finish: 'Matte Metallic',
+      mrp: 3600,
+      discountPercent: 18,
+      mainImage: 'https://storage.googleapis.com/walldecor99/prod-valid-max/main.webp',
+      thumbnailImage: '/images/extracted/prod-valid-max-thumb.webp',
+      visualizerTextureImage: '/images/extracted/prod-valid-max-texture.webp',
+      images: Array.from({ length: 10 }, (_, i) => `/images/extracted/prod-valid-max-${i}.webp`),
+      installationInfo: 'Apply starch-based wallpaper adhesive directly onto primed smooth drywall.',
+      trending: true,
+      isNew: true,
+      isDemoData: false,
+      rightsConfirmed: true,
+      supplierSku: 'FER-2026-MAX',
+      sourceCatalogueId: 'cat-ferroli-2026',
+      sourcePageNumber: 42,
+      imageFingerprint: 'sha256-prod-valid-max-01',
+      styleTags: Array.from({ length: 12 }, (_, i) => `luxury-tag-${i}`),
+      rooms: Array.from({ length: 10 }, (_, i) => `Room ${i}`),
+      searchKeywords: Array.from({ length: 30 }, (_, i) => `kw${i}`),
+      colors: [
+        { name: 'Warm Ivory', hex: '#FAF8F2', image: '/images/swatches/ivory.webp' },
+        { name: 'Champagne Gold', hex: '#C5A574', image: '/images/swatches/gold.webp' },
+        { name: 'Slate Mist', hex: '#64748B', image: '/images/swatches/slate.webp' },
+        { name: 'Deep Bronze', hex: '#5C4033', image: 'https://storage.googleapis.com/walldecor99/swatches/bronze.webp' },
+      ],
+      attributes: {
+        washable: true,
+        fireRetardant: true,
+        ecoFriendly: true,
+        stainResistant: true,
+        waterproof: true,
+        scratchResistant: true,
+        thicknessMm: 2.5,
+        warrantyYears: 10,
+        surfaceMaterial: 'Non-Woven Textured Vinyl',
+        finishType: 'Matte Embossed',
+      },
+      cropCoordinates: { x: 12, y: 24, width: 420, height: 420, ymin: 10, xmin: 10, ymax: 960, xmax: 960 },
+      mediaGallery: {
+        original: 'https://storage.googleapis.com/walldecor99/prod-valid-max/original.webp',
+        thumbnail: '/images/extracted/prod-valid-max-thumb.webp',
+        preview: '/images/extracted/prod-valid-max-preview.webp',
+        lifestyle: '/images/extracted/prod-valid-max-lifestyle.webp',
+        texture: '/images/extracted/prod-valid-max-texture.webp',
+        closeup: '/images/extracted/prod-valid-max-closeup.webp',
+        installation: '/images/extracted/prod-valid-max-install.webp',
+        textureApprovedForVisualizer: true,
+      },
+    });
+
+    // Super Admin creates and updates complete max-field valid product
+    await assertSucceeds(setDoc(doc(adminDb, 'products', 'prod-valid-max'), maxValidProduct));
+    await assertSucceeds(
+      updateDoc(doc(adminDb, 'products', 'prod-valid-max'), {
+        price: 3150,
+        availability: 'Low Stock',
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertSucceeds(
+      updateDoc(doc(adminDb, 'products', 'prod-valid-max'), {
+        attributes: {
+          washable: true,
+          fireRetardant: true,
+          thicknessMm: 3.0,
+          surfaceMaterial: 'Heavyweight Architectural Vinyl',
+        },
+        mediaGallery: {
+          original: 'https://storage.googleapis.com/walldecor99/prod-valid-max/original-v2.webp',
+          thumbnail: '/images/extracted/prod-valid-max-thumb-v2.webp',
+          textureApprovedForVisualizer: true,
+        },
+        cropCoordinates: { x: 16, y: 32, width: 480, height: 480 },
+        updatedAt: serverTimestamp(),
+      })
+    );
+
+    // Category-restricted Staff creates and updates complete valid wallpaper product
+    const staffValidProduct = makeBaseProduct('prod-staff-valid-max', {
+      images: Array.from({ length: 10 }, (_, i) => `/images/extracted/staff-wp-${i}.webp`),
+      styleTags: Array.from({ length: 12 }, (_, i) => `wp-style-${i}`),
+      rooms: Array.from({ length: 10 }, (_, i) => `Space ${i}`),
+      searchKeywords: Array.from({ length: 30 }, (_, i) => `wpkw${i}`),
+      attributes: {
+        washable: true,
+        fireRetardant: true,
+        ecoFriendly: true,
+        thicknessMm: 2.2,
+        surfaceMaterial: 'Non-Woven Vinyl',
+      },
+      cropCoordinates: { x: 10, y: 15, width: 400, height: 400 },
+      mediaGallery: {
+        original: 'https://storage.googleapis.com/walldecor99/staff-wp/original.webp',
+        thumbnail: '/images/extracted/staff-wp-thumb.webp',
+        textureApprovedForVisualizer: true,
+      },
+    });
+    await assertSucceeds(setDoc(doc(staffWpDb, 'products', 'prod-staff-valid-max'), staffValidProduct));
+    await assertSucceeds(
+      updateDoc(doc(staffWpDb, 'products', 'prod-staff-valid-max'), {
+        attributes: { washable: true, thicknessMm: 2.4, surfaceMaterial: 'Updated Non-Woven Vinyl' },
+        mediaGallery: {
+          original: 'https://storage.googleapis.com/walldecor99/staff-wp/original-v2.webp',
+          textureApprovedForVisualizer: false,
+        },
+        updatedAt: serverTimestamp(),
+      })
+    );
+
+    // Malicious updates on existing max-field product MUST still be rejected by intended security rules
+    await assertFails(
+      updateDoc(doc(adminDb, 'products', 'prod-valid-max'), {
+        attributes: { washable: true, purchasePrice: 950 },
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      updateDoc(doc(adminDb, 'products', 'prod-valid-max'), {
+        mediaGallery: { original: true, textureApprovedForVisualizer: true },
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      updateDoc(doc(adminDb, 'products', 'prod-valid-max'), {
+        colors: [{ name: 'Bad', hex: '#000', dealerPrice: 1200 }],
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      updateDoc(doc(adminDb, 'products', 'prod-valid-max'), {
+        cropCoordinates: { x: -5, y: 10, width: 100, height: 100 },
+        updatedAt: serverTimestamp(),
+      })
+    );
+
+    // Complete max-field ProductDraft create & update (Super Admin & Category-Scoped Staff)
+    const maxValidDraft = makeBaseDraft('draft-valid-max', {
+      importJobId: 'job-2026-01',
+      sourceCatalogueId: 'cat-ferroli-2026',
+      sourceCatalogueName: 'FERROLI Master Vol. 4',
+      sourcePageNumber: 18,
+      code: 'WD-DR-MAX',
+      supplierSku: 'FER-DR-18',
+      nameHi: 'ड्राफ्ट वॉलपेपर',
+      subcategory: 'Textured Vinyl',
+      brand: 'FERROLI',
+      collection: 'Royal Atelier 2026',
+      material: 'Non-Woven Vinyl',
+      color: 'Warm Ivory',
+      design: 'Damask',
+      texture: 'Embossed',
+      style: 'Luxury',
+      dimensions: '53cm x 10m',
+      coverageSqFt: 57,
+      purchasePrice: 1150,
+      sellingPrice: 2850,
+      mrp: 3500,
+      mainImage: 'https://storage.googleapis.com/walldecor99/draft-max/main.webp',
+      imageFingerprint: 'sha256-draft-max-01',
+      description: 'Extracted from catalogue PDF page 18 with full media gallery and crop bounds.',
+      rooms: Array.from({ length: 10 }, (_, i) => `Room ${i}`),
+      styleTags: Array.from({ length: 12 }, (_, i) => `draft-style-${i}`),
+      validationFlags: Array.from({ length: 25 }, (_, i) => `flag-${i}`),
+      rightsConfirmed: true,
+      cropCoordinates: { x: 10, y: 20, width: 400, height: 400, ymin: 5, xmin: 5, ymax: 950, xmax: 950 },
+      mediaGallery: {
+        original: 'https://storage.googleapis.com/walldecor99/draft-max/original.webp',
+        thumbnail: '/images/extracted/draft-max-thumb.webp',
+        preview: '/images/extracted/draft-max-preview.webp',
+        lifestyle: '/images/extracted/draft-max-lifestyle.webp',
+        texture: '/images/extracted/draft-max-texture.webp',
+        closeup: '/images/extracted/draft-max-closeup.webp',
+        installation: '/images/extracted/draft-max-install.webp',
+        textureApprovedForVisualizer: true,
+      },
+      attributes: {
+        washable: true,
+        fireRetardant: true,
+        ecoFriendly: true,
+        stainResistant: true,
+        waterproof: true,
+        thicknessMm: 2.5,
+        warrantyYears: 10,
+        weightGsm: 320,
+        surfaceMaterial: 'Non-Woven Vinyl',
+        finishType: 'Matte',
+      },
+    });
+
+    await assertSucceeds(setDoc(doc(adminDb, 'productDrafts', 'draft-valid-max'), maxValidDraft));
+    await assertSucceeds(
+      updateDoc(doc(adminDb, 'productDrafts', 'draft-valid-max'), {
+        status: 'approved',
+        sellingPrice: 2950,
+        updatedAt: serverTimestamp(),
+      })
+    );
+
+    const staffMaxDraft: Record<string, unknown> = { ...maxValidDraft };
+    delete staffMaxDraft.purchasePrice;
+    await assertSucceeds(
+      setDoc(doc(staffWpDb, 'productDrafts', 'draft-staff-valid-max'), {
+        ...staffMaxDraft,
+        id: 'draft-staff-valid-max',
+      })
+    );
+    await assertSucceeds(
+      updateDoc(doc(staffWpDb, 'productDrafts', 'draft-staff-valid-max'), {
+        status: 'approved',
+        attributes: { washable: true, thicknessMm: 2.8, surfaceMaterial: 'Verified Vinyl' },
+        updatedAt: serverTimestamp(),
+      })
+    );
+
+    // Malicious draft updates must still fail cleanly
+    await assertFails(
+      updateDoc(doc(adminDb, 'productDrafts', 'draft-valid-max'), {
+        attributes: { surfaceMaterial: { supplier: 'Secret Mills' } },
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      updateDoc(doc(adminDb, 'productDrafts', 'draft-valid-max'), {
+        mediaGallery: { original: 'javascript:alert(1)' },
+        updatedAt: serverTimestamp(),
+      })
+    );
+  });
+
+  // =========================================================================
   // 8. Cloud Storage Security Rules Checks
   // =========================================================================
   it('Storage Rules: blocks guest/customer uploads, private catalogue leaks, inactive staff, invalid folders, and non-admin deletes', async () => {

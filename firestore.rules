@@ -11,7 +11,7 @@ service cloud.firestore {
     // Global Hardened Primitives
     // =========================================================================
     function isValidId(id) {
-      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
     function incoming() {
@@ -124,8 +124,16 @@ service cloud.firestore {
         !val.matches('(?i)^\\s*(data|javascript|vbscript|file|blob):.*');
     }
 
+    function isOptRng(v, hi) {
+      return v >= 0 && v <= hi;
+    }
+
+    function isNullableRng(v, hi) {
+      return v == null || (v >= 0 && v <= hi);
+    }
+
     function isSafeJoinedUrls(joined) {
-      return joined.size() <= 6010 &&
+      return joined.size() <= 7813 &&
         joined.matches('^((|https://[^\\n]+|/[^/\\n][^\\n]*)(\\n(|https://[^\\n]+|/[^/\\n][^\\n]*))*)$');
     }
 
@@ -168,27 +176,37 @@ service cloud.firestore {
 
     function isValidColorOption(m) {
       return m is map &&
-        m.size() >= 1 &&
         m.keys().hasOnly(['name', 'hex', 'image']) &&
-        (!('name' in m) || (m.name is string && m.name.size() <= 60)) &&
-        (!('hex' in m) || (m.hex is string && m.hex.size() <= 20)) &&
-        (!('image' in m) || isSafeUrlValue(m.image, 600));
+        m.values().join('\n').matches('(?s)^.{1,680}$') &&
+        m.get('image', '').matches('^(|https://.+|/[^/].*)$');
+    }
+
+    function isColorRem3(l, i, rem) {
+      return rem == 0 || (
+        isValidColorOption(l[i]) && (rem == 1 || (
+        isValidColorOption(l[i + 1]) && (rem == 2 ||
+        isValidColorOption(l[i + 2])))));
     }
 
     function isValidColorList12Checked(l, n) {
-      return n <= 12 && (n == 0 || (
-        isValidColorOption(l[n - 1]) && (n == 1 || (
-        isValidColorOption(l[0]) && (n == 2 || (
-        isValidColorOption(l[1]) && (n == 3 || (
-        isValidColorOption(l[2]) && (n == 4 || (
-        isValidColorOption(l[3]) && (n == 5 || (
-        isValidColorOption(l[4]) && (n == 6 || (
-        isValidColorOption(l[5]) && (n == 7 || (
-        isValidColorOption(l[6]) && (n == 8 || (
-        isValidColorOption(l[7]) && (n == 9 || (
-        isValidColorOption(l[8]) && (n == 10 || (
-        isValidColorOption(l[9]) && (n == 11 ||
-        isValidColorOption(l[10]))))))))))))))))))))))));
+      return n <= 12 && (
+        n == 0 || (
+          n < 4 ? isColorRem3(l, 0, n) : (
+            isValidColorOption(l[0]) && isValidColorOption(l[1]) &&
+            isValidColorOption(l[2]) && isValidColorOption(l[3]) && (
+              n < 8 ? isColorRem3(l, 4, n - 4) : (
+                isValidColorOption(l[4]) && isValidColorOption(l[5]) &&
+                isValidColorOption(l[6]) && isValidColorOption(l[7]) && (
+                  n < 12 ? isColorRem3(l, 8, n - 8) : (
+                    isValidColorOption(l[8]) && isValidColorOption(l[9]) &&
+                    isValidColorOption(l[10]) && isValidColorOption(l[11])
+                  )
+                )
+              )
+            )
+          )
+        )
+      );
     }
 
     function isValidColorList12(listVal) {
@@ -201,20 +219,29 @@ service cloud.firestore {
         (listVal.size() == 0 || isSafeJoinedStrings(listVal.join('\n'), maxLen * (maxItemLen + 1)));
     }
 
-    function isValidCropNum(v) {
-      return v is number && v >= 0 && v <= 10000;
+    function isCropRange(x) {
+      return x >= 0 && x <= 10000;
     }
 
-    function isValidCropNumList8(vals, n) {
+    function isCropRem3(v, i, rem) {
+      return rem == 0 || (
+        isCropRange(v[i]) && (rem == 1 || (
+        isCropRange(v[i + 1]) && (rem == 2 ||
+        isCropRange(v[i + 2])))));
+    }
+
+    function isValidCropNumList8(v, n) {
       return n == 0 || (
-        isValidCropNum(vals[n - 1]) && (n == 1 || (
-        isValidCropNum(vals[0]) && (n == 2 || (
-        isValidCropNum(vals[1]) && (n == 3 || (
-        isValidCropNum(vals[2]) && (n == 4 || (
-        isValidCropNum(vals[3]) && (n == 5 || (
-        isValidCropNum(vals[4]) && (n == 6 || (
-        isValidCropNum(vals[5]) && (n == 7 ||
-        isValidCropNum(vals[6])))))))))))))));
+        n < 4 ? isCropRem3(v, 0, n) : (
+          isCropRange(v[0]) && isCropRange(v[1]) &&
+          isCropRange(v[2]) && isCropRange(v[3]) && (
+            n < 8 ? isCropRem3(v, 4, n - 4) : (
+              isCropRange(v[4]) && isCropRange(v[5]) &&
+              isCropRange(v[6]) && isCropRange(v[7])
+            )
+          )
+        )
+      );
     }
 
     function isValidCropCoordinates(m) {
@@ -223,56 +250,50 @@ service cloud.firestore {
         isValidCropNumList8(m.values(), m.size());
     }
 
+    function isValidGalleryUrls(urls, expected) {
+      return urls.size() == expected && (expected == 0 || isSafeJoinedUrls(urls.join('\n')));
+    }
+
     function isValidMediaGallery(m) {
       return m is map &&
         m.keys().hasOnly([
           'original', 'thumbnail', 'preview', 'lifestyle',
           'texture', 'closeup', 'installation', 'textureApprovedForVisualizer'
         ]) &&
-        (!('original' in m) || isSafeUrlValue(m.original, 600)) &&
-        (!('thumbnail' in m) || isSafeUrlValue(m.thumbnail, 600)) &&
-        (!('preview' in m) || isSafeUrlValue(m.preview, 600)) &&
-        (!('lifestyle' in m) || isSafeUrlValue(m.lifestyle, 600)) &&
-        (!('texture' in m) || isSafeUrlValue(m.texture, 600)) &&
-        (!('closeup' in m) || isSafeUrlValue(m.closeup, 600)) &&
-        (!('installation' in m) || isSafeUrlValue(m.installation, 600)) &&
-        m.get('textureApprovedForVisualizer', false) is bool;
+        m.get('textureApprovedForVisualizer', false) is bool &&
+        isValidGalleryUrls(
+          m.values().removeAll([true, false]),
+          m.size() - ('textureApprovedForVisualizer' in m ? 1 : 0)
+        );
     }
 
     function isAttrScalarValue(v) {
-      return v is bool ||
-        (v is number && v >= -100000 && v <= 1000000) ||
-        (v is string && v.size() <= 120 && !v.matches('(?i)^\\s*(data|javascript|vbscript|file|blob):.*'));
+      return (v is string && v.size() <= 120 && !v.matches('(?i)^\\s*(data|javascript|vbscript|file|blob):.*')) ||
+        (v is number && math.abs(v) <= 1000000);
     }
 
-    function isAttrScalar5(vals, i) {
-      return isAttrScalarValue(vals[i]) &&
-        isAttrScalarValue(vals[i + 1]) &&
-        isAttrScalarValue(vals[i + 2]) &&
-        isAttrScalarValue(vals[i + 3]) &&
-        isAttrScalarValue(vals[i + 4]);
-    }
-
-    function isAttrScalarRem4(vals, i, rem) {
+    function isAttrScalarRem4(v, i, rem) {
       return rem == 0 || (
-        isAttrScalarValue(vals[i]) && (rem == 1 || (
-        isAttrScalarValue(vals[i + 1]) && (rem == 2 || (
-        isAttrScalarValue(vals[i + 2]) && (rem == 3 ||
-        isAttrScalarValue(vals[i + 3])))))));
+        isAttrScalarValue(v[i]) && (rem == 1 || (
+        isAttrScalarValue(v[i + 1]) && (rem == 2 || (
+        isAttrScalarValue(v[i + 2]) && (rem == 3 ||
+        isAttrScalarValue(v[i + 3])))))));
     }
 
-    function isAttrScalarList25(vals, n) {
+    function isAttrScalarList25(v) {
+      let n = v.size();
       return n == 0 || (
-        isAttrScalarValue(vals[n - 1]) && (n == 1 || (
-          n <= 5 ? isAttrScalarRem4(vals, 0, n - 1) : (
-            isAttrScalar5(vals, 0) && (
-              n <= 10 ? isAttrScalarRem4(vals, 5, n - 6) : (
-                isAttrScalar5(vals, 5) && (
-                  n <= 15 ? isAttrScalarRem4(vals, 10, n - 11) : (
-                    isAttrScalar5(vals, 10) && (
-                      n <= 20 ? isAttrScalarRem4(vals, 15, n - 16) : (
-                        isAttrScalar5(vals, 15) &&
-                        isAttrScalarRem4(vals, 20, n - 21)
+        n < 5 ? isAttrScalarRem4(v, 0, n) : (
+          isAttrScalarValue(v[0]) && isAttrScalarValue(v[1]) && isAttrScalarValue(v[2]) && isAttrScalarValue(v[3]) && isAttrScalarValue(v[4]) && (
+            n < 10 ? isAttrScalarRem4(v, 5, n - 5) : (
+              isAttrScalarValue(v[5]) && isAttrScalarValue(v[6]) && isAttrScalarValue(v[7]) && isAttrScalarValue(v[8]) && isAttrScalarValue(v[9]) && (
+                n < 15 ? isAttrScalarRem4(v, 10, n - 10) : (
+                  isAttrScalarValue(v[10]) && isAttrScalarValue(v[11]) && isAttrScalarValue(v[12]) && isAttrScalarValue(v[13]) && isAttrScalarValue(v[14]) && (
+                    n < 20 ? isAttrScalarRem4(v, 15, n - 15) : (
+                      isAttrScalarValue(v[15]) && isAttrScalarValue(v[16]) && isAttrScalarValue(v[17]) && isAttrScalarValue(v[18]) && isAttrScalarValue(v[19]) && (
+                        n < 25 ? isAttrScalarRem4(v, 20, n - 20) : (
+                          isAttrScalarValue(v[20]) && isAttrScalarValue(v[21]) && isAttrScalarValue(v[22]) && isAttrScalarValue(v[23]) && isAttrScalarValue(v[24])
+                        )
                       )
                     )
                   )
@@ -280,7 +301,7 @@ service cloud.firestore {
               )
             )
           )
-        ))
+        )
       );
     }
 
@@ -309,7 +330,7 @@ service cloud.firestore {
           'ecoFriendly', 'stainResistant', 'scratchResistant', 'antiSlipRating',
           'fireRating', 'weightGsm'
         ]) &&
-        isAttrScalarList25(m.values(), m.size());
+        isAttrScalarList25(m.values().removeAll([true, false]));
     }
 
     // =========================================================================
@@ -357,8 +378,12 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
-    function isValidProduct(data) {
+    function isValidProductBase(data) {
       let k = data.keys();
+      let imgs = data.get('images', []);
+      let st = data.get('styleTags', []);
+      let rm = data.get('rooms', []);
+      let kw = data.get('searchKeywords', []);
       return k.hasAll([
           'id', 'code', 'skuLower', 'name', 'nameLower', 'categoryId',
           'material', 'price', 'unit', 'coverageSqFt', 'availability',
@@ -378,56 +403,52 @@ service cloud.firestore {
           'sourcePageNumber', 'cropCoordinates', 'mediaGallery',
           'imageFingerprint', 'rightsConfirmed', 'createdAt', 'updatedAt'
         ]) &&
-        isValidId(data.id) &&
-        data.code is string && data.code.size() >= 2 && data.code.size() <= 40 &&
-        data.skuLower is string && data.skuLower.size() >= 2 && data.skuLower.size() <= 40 &&
-        data.name is string && data.name.size() >= 2 && data.name.size() <= 180 &&
-        data.nameLower is string && data.nameLower.size() >= 2 && data.nameLower.size() <= 180 &&
-        isValidId(data.categoryId) &&
-        data.material is string && data.material.size() >= 1 && data.material.size() <= 140 &&
-        data.coverageSqFt is number && data.coverageSqFt > 0 && data.coverageSqFt <= 10000 &&
-        data.unit in ['per roll', 'per panel', 'per sqft', 'per piece'] &&
-        data.price is number && data.price > 0 && data.price <= 10000000 &&
-        data.availability in ['In Stock', 'Low Stock', 'Made to Order', 'Out of Stock'] &&
-        data.featured is bool &&
-        data.published is bool &&
-        data.archived is bool &&
-        data.createdAt is timestamp &&
-        data.updatedAt is timestamp &&
-        data.get('trending', false) is bool &&
-        data.get('isNew', false) is bool &&
-        data.get('isDemoData', false) is bool &&
-        data.get('rightsConfirmed', false) is bool &&
-        (!k.hasAny([
-            'nameHi', 'subcategoryId', 'subcategory', 'brand', 'collection', 'catalogueName',
-            'color', 'design', 'texture', 'style', 'width', 'height', 'thickness',
-            'dimensions', 'finish', 'supplierSku', 'sourceCatalogueId', 'imageFingerprint'
-          ]) || [
-            data.get('nameHi', ''), data.get('subcategoryId', ''), data.get('subcategory', ''),
-            data.get('brand', ''), data.get('collection', ''), data.get('catalogueName', ''),
-            data.get('color', ''), data.get('design', ''), data.get('texture', ''),
-            data.get('style', ''), data.get('width', ''), data.get('height', ''),
-            data.get('thickness', ''), data.get('dimensions', ''), data.get('finish', ''),
-            data.get('supplierSku', ''), data.get('sourceCatalogueId', ''), data.get('imageFingerprint', '')
-          ].join('\n').size() <= 2200) &&
-        (!k.hasAny(['description', 'installationInfo', 'mrp', 'discountPercent', 'sourcePageNumber']) || (
-          (!('description' in data) || (data.description is string && data.description.size() <= 2000)) &&
-          (!('installationInfo' in data) || (data.installationInfo is string && data.installationInfo.size() <= 1500)) &&
-          (!('mrp' in data) || (data.mrp is number && data.mrp >= 0 && data.mrp <= 10000000)) &&
-          (!('discountPercent' in data) || (data.discountPercent is number && data.discountPercent >= 0 && data.discountPercent <= 95)) &&
-          (!('sourcePageNumber' in data) || (data.sourcePageNumber is number && data.sourcePageNumber >= 0 && data.sourcePageNumber <= 5000))
-        )) &&
-        (!('mainImage' in data) || isSafeUrlValue(data.mainImage, 600)) &&
-        (!('thumbnailImage' in data) || isSafeUrlValue(data.thumbnailImage, 600)) &&
-        (!('visualizerTextureImage' in data) || isSafeUrlValue(data.visualizerTextureImage, 600)) &&
-        (!('images' in data) || isSafeUrlList10(data.images)) &&
+        [
+          data.categoryId, data.code, data.skuLower, data.name,
+          data.nameLower, data.material, data.unit, data.availability
+        ].join('\n').matches('^[a-zA-Z0-9_\\-]{1,128}\\n.{2,40}\\n.{2,40}\\n.{2,180}\\n.{2,180}\\n.{1,140}\\n(per roll|per panel|per sqft|per piece)\\n(In Stock|Low Stock|Made to Order|Out of Stock)$') &&
+        data.coverageSqFt > 0 && data.coverageSqFt <= 10000 &&
+        data.price > 0 && data.price <= 10000000 &&
+        [
+          data.featured, data.published, data.archived,
+          data.get('trending', false), data.get('isNew', false),
+          data.get('isDemoData', false), data.get('rightsConfirmed', false)
+        ].hasOnly([true, false]) &&
+        [
+          data.get('nameHi', ''), data.get('subcategoryId', ''), data.get('subcategory', ''),
+          data.get('brand', ''), data.get('collection', ''), data.get('catalogueName', ''),
+          data.get('color', ''), data.get('design', ''), data.get('texture', ''),
+          data.get('style', ''), data.get('width', ''), data.get('height', ''),
+          data.get('thickness', ''), data.get('dimensions', ''), data.get('finish', ''),
+          data.get('supplierSku', ''), data.get('sourceCatalogueId', ''), data.get('imageFingerprint', ''),
+          data.get('description', ''), data.get('installationInfo', '')
+        ].join('\n').size() <= 5700 &&
+        isOptRng(data.get('mrp', 0), 10000000) &&
+        isOptRng(data.get('discountPercent', 0), 95) &&
+        isOptRng(data.get('sourcePageNumber', 0), 5000) &&
+        imgs.size() <= 10 &&
+        isSafeJoinedUrls(imgs.concat([
+          data.get('mainImage', ''),
+          data.get('thumbnailImage', ''),
+          data.get('visualizerTextureImage', '')
+        ]).join('\n')) &&
+        st.size() <= 12 && rm.size() <= 10 && kw.size() <= 30 &&
+        isSafeJoinedStrings(st.concat(rm).concat(kw).join('\n'), 4220);
+    }
+
+    function isValidProduct(data) {
+      return isValidProductBase(data) &&
         (!('colors' in data) || isValidColorList12(data.colors)) &&
-        (!('styleTags' in data) || isBoundedStringList12(data.styleTags, 12, 80)) &&
-        (!('rooms' in data) || isBoundedStringList12(data.rooms, 10, 80)) &&
-        (!('searchKeywords' in data) || isBoundedStringList30(data.searchKeywords, 30, 80)) &&
         (!('attributes' in data) || isValidProductAttributes(data.attributes)) &&
         (!('cropCoordinates' in data) || isValidCropCoordinates(data.cropCoordinates)) &&
         (!('mediaGallery' in data) || isValidMediaGallery(data.mediaGallery));
+    }
+
+    function isValidProductNested(data, changed) {
+      return (!('colors' in data) || !('colors' in changed) || isValidColorList12(data.colors)) &&
+        (!('attributes' in data) || !('attributes' in changed) || isValidProductAttributes(data.attributes)) &&
+        (!('cropCoordinates' in data) || !('cropCoordinates' in changed) || isValidCropCoordinates(data.cropCoordinates)) &&
+        (!('mediaGallery' in data) || !('mediaGallery' in changed) || isValidMediaGallery(data.mediaGallery));
     }
 
     function canCreateProduct(productId, d) {
@@ -440,8 +461,7 @@ service cloud.firestore {
         isValidProduct(d);
     }
 
-    function canRoleUpdateProduct(d, prev) {
-      let changed = d.diff(prev).affectedKeys();
+    function canRoleUpdateProduct(d, prev, changed) {
       return (isVerifiedSuperAdmin() && !changed.hasAny(['id', 'createdAt', 'isDemoData'])) ||
         (isVerifiedStaffAssignedCategory(prev.categoryId) &&
           d.get('categoryId', '') == prev.categoryId &&
@@ -454,13 +474,15 @@ service cloud.firestore {
     }
 
     function canUpdateProduct(productId, d, prev) {
+      let changed = d.diff(prev).affectedKeys();
       return isVerified() &&
         isValidId(productId) &&
         d.get('id', '') == prev.id &&
         d.get('createdAt', null) == prev.createdAt &&
         d.get('updatedAt', null) == request.time &&
-        canRoleUpdateProduct(d, prev) &&
-        isValidProduct(d);
+        canRoleUpdateProduct(d, prev, changed) &&
+        isValidProductBase(d) &&
+        isValidProductNested(d, changed);
     }
 
     function isValidProductCommercial(data) {
@@ -835,8 +857,11 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
-    function isValidProductDraft(data) {
+    function isValidProductDraftBase(data) {
       let k = data.keys();
+      let rm = data.get('rooms', []);
+      let st = data.get('styleTags', []);
+      let vf = data.get('validationFlags', []);
       return k.hasAll(['id', 'sourceType', 'name', 'categoryId', 'unit', 'availability', 'status', 'createdAt', 'updatedAt']) &&
         k.hasOnly([
           'id', 'importJobId', 'sourceType', 'sourceCatalogueId', 'sourceCatalogueName',
@@ -847,43 +872,40 @@ service cloud.firestore {
           'imageFingerprint', 'description', 'rooms', 'styleTags', 'attributes',
           'validationFlags', 'status', 'rightsConfirmed', 'createdAt', 'updatedAt'
         ]) &&
-        isValidId(data.id) &&
-        data.sourceType in ['pdf', 'excel', 'csv', 'images', 'zip', 'manual'] &&
-        data.name is string && data.name.size() >= 1 && data.name.size() <= 180 &&
-        isValidId(data.categoryId) &&
-        data.unit in ['per roll', 'per panel', 'per sqft', 'per piece'] &&
-        data.availability in ['In Stock', 'Low Stock', 'Made to Order', 'Out of Stock'] &&
-        data.status in ['draft', 'approved', 'rejected', 'published'] &&
-        data.createdAt is timestamp &&
-        data.updatedAt is timestamp &&
+        [
+          data.categoryId, data.name, data.sourceType,
+          data.unit, data.availability, data.status
+        ].join('\n').matches('^[a-zA-Z0-9_\\-]{1,128}\\n.{1,180}\\n(pdf|excel|csv|images|zip|manual)\\n(per roll|per panel|per sqft|per piece)\\n(In Stock|Low Stock|Made to Order|Out of Stock)\\n(draft|approved|rejected|published)$') &&
         data.get('rightsConfirmed', false) is bool &&
-        (!k.hasAny([
-            'importJobId', 'sourceCatalogueId', 'sourceCatalogueName', 'code', 'supplierSku',
-            'nameHi', 'subcategory', 'brand', 'collection', 'material', 'color',
-            'design', 'texture', 'style', 'dimensions', 'imageFingerprint'
-          ]) || [
-            data.get('importJobId', ''), data.get('sourceCatalogueId', ''), data.get('sourceCatalogueName', ''),
-            data.get('code', ''), data.get('supplierSku', ''), data.get('nameHi', ''),
-            data.get('subcategory', ''), data.get('brand', ''), data.get('collection', ''),
-            data.get('material', ''), data.get('color', ''), data.get('design', ''),
-            data.get('texture', ''), data.get('style', ''), data.get('dimensions', ''),
-            data.get('imageFingerprint', '')
-          ].join('\n').size() <= 2200) &&
-        (!k.hasAny(['description', 'sourcePageNumber', 'coverageSqFt', 'purchasePrice', 'sellingPrice', 'mrp']) || (
-          (!('description' in data) || (data.description is string && data.description.size() <= 2000)) &&
-          (!('sourcePageNumber' in data) || (data.sourcePageNumber is number && data.sourcePageNumber >= 0 && data.sourcePageNumber <= 5000)) &&
-          (!('coverageSqFt' in data) || (data.coverageSqFt is number && data.coverageSqFt >= 0 && data.coverageSqFt <= 10000)) &&
-          (!('purchasePrice' in data) || data.purchasePrice == null || (data.purchasePrice is number && data.purchasePrice >= 0 && data.purchasePrice <= 10000000)) &&
-          (!('sellingPrice' in data) || data.sellingPrice == null || (data.sellingPrice is number && data.sellingPrice >= 0 && data.sellingPrice <= 10000000)) &&
-          (!('mrp' in data) || data.mrp == null || (data.mrp is number && data.mrp >= 0 && data.mrp <= 10000000))
-        )) &&
-        (!('mainImage' in data) || isSafeUrlValue(data.mainImage, 600)) &&
+        [
+          data.get('importJobId', ''), data.get('sourceCatalogueId', ''), data.get('sourceCatalogueName', ''),
+          data.get('code', ''), data.get('supplierSku', ''), data.get('nameHi', ''),
+          data.get('subcategory', ''), data.get('brand', ''), data.get('collection', ''),
+          data.get('material', ''), data.get('color', ''), data.get('design', ''),
+          data.get('texture', ''), data.get('style', ''), data.get('dimensions', ''),
+          data.get('imageFingerprint', ''), data.get('description', '')
+        ].join('\n').size() <= 4200 &&
+        isOptRng(data.get('sourcePageNumber', 0), 5000) &&
+        isOptRng(data.get('coverageSqFt', 0), 10000) &&
+        isNullableRng(data.get('purchasePrice', null), 10000000) &&
+        isNullableRng(data.get('sellingPrice', null), 10000000) &&
+        isNullableRng(data.get('mrp', null), 10000000) &&
+        isSafeJoinedUrls(data.get('mainImage', '')) &&
+        rm.size() <= 10 && st.size() <= 12 && vf.size() <= 25 &&
+        isSafeJoinedStrings(rm.concat(st).concat(vf).join('\n'), 5800);
+    }
+
+    function isValidProductDraft(data) {
+      return isValidProductDraftBase(data) &&
         (!('cropCoordinates' in data) || isValidCropCoordinates(data.cropCoordinates)) &&
         (!('mediaGallery' in data) || isValidMediaGallery(data.mediaGallery)) &&
-        (!('rooms' in data) || isBoundedStringList12(data.rooms, 10, 80)) &&
-        (!('styleTags' in data) || isBoundedStringList12(data.styleTags, 12, 80)) &&
-        (!('attributes' in data) || isValidProductAttributes(data.attributes)) &&
-        (!('validationFlags' in data) || isBoundedStringList30(data.validationFlags, 25, 160));
+        (!('attributes' in data) || isValidProductAttributes(data.attributes));
+    }
+
+    function isValidProductDraftNested(data, changed) {
+      return (!('cropCoordinates' in data) || !('cropCoordinates' in changed) || isValidCropCoordinates(data.cropCoordinates)) &&
+        (!('mediaGallery' in data) || !('mediaGallery' in changed) || isValidMediaGallery(data.mediaGallery)) &&
+        (!('attributes' in data) || !('attributes' in changed) || isValidProductAttributes(data.attributes));
     }
 
     function canCreateProductDraft(draftId, d) {
@@ -900,8 +922,7 @@ service cloud.firestore {
         isValidProductDraft(d);
     }
 
-    function canRoleUpdateProductDraft(d, prev) {
-      let changed = d.diff(prev).affectedKeys();
+    function canRoleUpdateProductDraft(d, prev, changed) {
       return (isVerifiedSuperAdmin() &&
           !changed.hasAny(['id', 'importJobId', 'sourceType', 'sourceCatalogueId', 'sourceCatalogueName', 'createdAt'])) ||
         (isVerifiedStaffAssignedCategories(prev.categoryId, d.get('categoryId', '')) &&
@@ -916,13 +937,15 @@ service cloud.firestore {
     }
 
     function canUpdateProductDraft(draftId, d, prev) {
+      let changed = d.diff(prev).affectedKeys();
       return isVerified() &&
         isValidId(draftId) &&
         d.get('id', '') == prev.id &&
         d.get('createdAt', null) == prev.createdAt &&
         d.get('updatedAt', null) == request.time &&
-        canRoleUpdateProductDraft(d, prev) &&
-        isValidProductDraft(d);
+        canRoleUpdateProductDraft(d, prev, changed) &&
+        isValidProductDraftBase(d) &&
+        isValidProductDraftNested(d, changed);
     }
 
     function isValidImportJob(data) {

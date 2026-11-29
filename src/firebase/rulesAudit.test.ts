@@ -89,9 +89,9 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
 
     // Must use strict m.keys().hasOnly([...]) allowlist + scalar-only m.values() validation, NOT a porous denylist
     assert.match(fnBody, /m\.keys\(\)\.hasOnly\(\[/);
-    assert.match(fnBody, /isAttrScalarList25\(m\.values\(\), m\.size\(\)\)/);
+    assert.match(fnBody, /isAttrScalarList25\(m\.values\(\)\.removeAll\(\[true, false\]\)\)/);
     assert.match(rulesContent, /function isAttrScalarValue\(v\)/);
-    assert.match(rulesContent, /function isAttrScalarList25\(vals, n\)/);
+    assert.match(rulesContent, /function isAttrScalarList25\(v\)/);
 
     // Every allowlisted client key must be present in the strict m.keys().hasOnly([...]) allowlist
     for (const allowedKey of ALLOWED_PUBLIC_PRODUCT_ATTRIBUTE_KEYS) {
@@ -409,14 +409,14 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
     assert.ok(DEFAULT_ADMIN_SETTINGS.whatsappNumber.length >= 7 && DEFAULT_ADMIN_SETTINGS.whatsappNumber.length <= 24);
   });
 
-  it('Phase 1B/1C: validates EVERY element of colors (0..11) and searchKeywords/validationFlags/brandsSupplied (0..29) and enforces strict allowlisted attributes', () => {
+  it('Phase 1B/1C/1E: validates EVERY element of colors (0..11) and searchKeywords/validationFlags/brandsSupplied (0..29) and enforces strict allowlisted attributes', () => {
     assert.match(rulesContent, /function isValidColorOption\(m\)/);
-    assert.match(rulesContent, /function isValidColorList12Checked\(l, n\)[\s\S]*?l\[n - 1\][\s\S]*?l\[10\]/);
+    assert.match(rulesContent, /function isValidColorList12Checked\(l, n\)[\s\S]*?l\[0\][\s\S]*?l\[11\]/);
     assert.match(rulesContent, /function isBoundedStringList30\(listVal, maxLen, maxItemLen\)[\s\S]*?listVal\.size\(\) <= 30[\s\S]*?isSafeJoinedStrings\(listVal\.join\('\\n'\)/);
     assert.match(rulesContent, /isValidColorList12\(data\.colors\)/);
-    assert.match(rulesContent, /isBoundedStringList30\(data\.searchKeywords, 30, 80\)/);
+    assert.match(rulesContent, /st\.size\(\) <= 12 && rm\.size\(\) <= 10 && kw\.size\(\) <= 30 &&\s*isSafeJoinedStrings\(st\.concat\(rm\)\.concat\(kw\)\.join\('\\n'\), 4220\)/);
     assert.match(rulesContent, /isBoundedStringList30\(data\.brandsSupplied, 30, 100\)/);
-    assert.match(rulesContent, /isBoundedStringList30\(data\.validationFlags, 25, 160\)/);
+    assert.match(rulesContent, /rm\.size\(\) <= 10 && st\.size\(\) <= 12 && vf\.size\(\) <= 25 &&\s*isSafeJoinedStrings\(rm\.concat\(st\)\.concat\(vf\)\.join\('\\n'\), 5800\)/);
 
     // Verify all 77 seed products' colors & searchKeywords match the tightened rule bounds
     for (const prod of SEED_PRODUCTS) {
@@ -697,33 +697,566 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
       'isSafeJoinedStrings must allow clean architectural keywords'
     );
 
-    // 6. Verify chunked attribute scalar validator covers every single index 0..24 with zero gaps or OOB
-    const simulateChunked25 = (n: number): number[] => {
+    // 6. Verify chunked validators (attributes 0..25, colors 0..12, cropCoordinates 0..8) cover every index with zero gaps or OOB
+    const simulateChunked = (n: number, chunkSize: number, maxLen: number): number[] => {
       const checked: number[] = [];
       if (n === 0) return checked;
-      checked.push(n - 1);
-      if (n === 1) return checked;
       let start = 0;
-      for (let c = 1; c <= 5; c += 1) {
-        const boundary = c * 5;
-        if (n <= boundary || c === 5) {
-          const rem = n - 1 - start;
-          for (let j = 0; j < rem; j += 1) checked.push(start + j);
+      while (start < maxLen) {
+        if (n < start + chunkSize) {
+          for (let j = 0; j < n - start; j += 1) checked.push(start + j);
           break;
         }
-        for (let j = 0; j < 5; j += 1) checked.push(start + j);
-        start += 5;
+        for (let j = 0; j < chunkSize; j += 1) checked.push(start + j);
+        start += chunkSize;
+        if (n === start) break;
       }
       return checked;
     };
-    for (let n = 0; n <= 25; n += 1) {
-      const indices = simulateChunked25(n);
-      assert.equal(indices.length, n);
-      const unique = new Set(indices);
-      assert.equal(unique.size, n);
-      for (let idx = 0; idx < n; idx += 1) {
-        assert.ok(unique.has(idx));
+    for (const [chunkSize, maxLen] of [
+      [5, 25],
+      [4, 12],
+      [4, 8],
+    ] as const) {
+      for (let n = 0; n <= maxLen; n += 1) {
+        const indices = simulateChunked(n, chunkSize, maxLen);
+        assert.equal(indices.length, n, `chunk=${chunkSize} max=${maxLen} n=${n}`);
+        const unique = new Set(indices);
+        assert.equal(unique.size, n);
+        for (let idx = 0; idx < n; idx += 1) {
+          assert.ok(unique.has(idx));
+        }
       }
+    }
+  });
+
+  it('Phase 1E: parses firestore.rules into CEL AST and verifies prod-valid-full, max-field products/drafts, all 77 seed products, and malicious rejections stay safely below 1000 expressions', () => {
+    // 1. Extract all function definitions from firestore.rules
+    const rawFns = new Map<string, { params: string[]; body: string }>();
+    const fnRe = /function\s+([a-zA-Z0-9_]+)\s*\(([^)]*)\)\s*\{/g;
+    let m: RegExpExecArray | null;
+    while ((m = fnRe.exec(rulesContent))) {
+      const name = m[1];
+      const params = m[2].trim() ? m[2].split(',').map((s) => s.trim()) : [];
+      let i = m.index + m[0].length;
+      let depth = 1;
+      let inStr = false;
+      const start = i;
+      while (i < rulesContent.length && depth > 0) {
+        const ch = rulesContent[i];
+        if (ch === "'" && rulesContent[i - 1] !== '\\') inStr = !inStr;
+        else if (!inStr) {
+          if (ch === '/' && rulesContent[i + 1] === '/') {
+            while (i < rulesContent.length && rulesContent[i] !== '\n') i += 1;
+            continue;
+          }
+          if (ch === '{') depth += 1;
+          else if (ch === '}') depth -= 1;
+        }
+        i += 1;
+      }
+      rawFns.set(name, { params, body: rulesContent.slice(start, i - 1) });
+    }
+
+    const tokenize = (s: string) => {
+      const toks: Array<{ t: string; v: string }> = [];
+      let i = 0;
+      while (i < s.length) {
+        if (/\s/.test(s[i])) { i += 1; continue; }
+        if (s[i] === '/' && s[i + 1] === '/') { while (i < s.length && s[i] !== '\n') i += 1; continue; }
+        if (s[i] === "'") {
+          let j = i + 1;
+          let out = '';
+          while (j < s.length && s[j] !== "'") {
+            if (s[j] === '\\') {
+              const nxt = s[j + 1];
+              out += nxt === 'n' ? '\n' : nxt === 't' ? '\t' : nxt;
+              j += 2;
+            } else {
+              out += s[j++];
+            }
+          }
+          toks.push({ t: 'str', v: out });
+          i = j + 1;
+          continue;
+        }
+        const two = s.slice(i, i + 2);
+        if (['&&', '||', '==', '!=', '<=', '>='].includes(two)) {
+          toks.push({ t: 'op', v: two });
+          i += 2;
+          continue;
+        }
+        if ('(){}[],.;:?+-*/<>!='.includes(s[i])) {
+          toks.push({ t: s[i], v: s[i] });
+          i += 1;
+          continue;
+        }
+        if (/[0-9]/.test(s[i])) {
+          let j = i;
+          while (j < s.length && /[0-9.]/.test(s[j])) j += 1;
+          toks.push({ t: 'num', v: s.slice(i, j) });
+          i = j;
+          continue;
+        }
+        if (/[a-zA-Z_]/.test(s[i])) {
+          let j = i;
+          while (j < s.length && /[a-zA-Z0-9_]/.test(s[j])) j += 1;
+          toks.push({ t: 'id', v: s.slice(i, j) });
+          i = j;
+          continue;
+        }
+        i += 1;
+      }
+      return toks;
+    };
+
+    const parseBody = (body: string) => {
+      const toks = tokenize(body);
+      let pos = 0;
+      const peek = () => toks[pos];
+      const next = () => toks[pos++];
+      const expect = (v: string) => {
+        const tk = next();
+        assert.ok(tk && tk.v === v, `Expected '${v}', got ${JSON.stringify(tk)}`);
+      };
+      const parseExpr = (): any => parseTernary();
+      const parseTernary = (): any => {
+        const e = parseOr();
+        if (peek()?.v === '?') {
+          next();
+          const a = parseExpr();
+          expect(':');
+          const b = parseExpr();
+          return { k: 'tern', c: e, a, b };
+        }
+        return e;
+      };
+      const parseOr = (): any => {
+        let e = parseAnd();
+        while (peek()?.v === '||') { next(); e = { k: 'bin', op: '||', l: e, r: parseAnd() }; }
+        return e;
+      };
+      const parseAnd = (): any => {
+        let e = parseEq();
+        while (peek()?.v === '&&') { next(); e = { k: 'bin', op: '&&', l: e, r: parseEq() }; }
+        return e;
+      };
+      const parseEq = (): any => {
+        let e = parseRel();
+        while (peek() && ['==', '!='].includes(peek().v)) { const op = next().v; e = { k: 'bin', op, l: e, r: parseRel() }; }
+        return e;
+      };
+      const parseRel = (): any => {
+        let e = parseAdd();
+        while (peek() && ['<', '<=', '>', '>=', 'in', 'is'].includes(peek().v)) { const op = next().v; e = { k: 'bin', op, l: e, r: parseAdd() }; }
+        return e;
+      };
+      const parseAdd = (): any => {
+        let e = parseMul();
+        while (peek() && ['+', '-'].includes(peek().v)) { const op = next().v; e = { k: 'bin', op, l: e, r: parseMul() }; }
+        return e;
+      };
+      const parseMul = (): any => {
+        let e = parseUnary();
+        while (peek() && ['*', '/'].includes(peek().v)) { const op = next().v; e = { k: 'bin', op, l: e, r: parseUnary() }; }
+        return e;
+      };
+      const parseUnary = (): any => {
+        if (peek()?.v === '!' || peek()?.v === '-') { const op = next().v; return { k: 'un', op, x: parseUnary() }; }
+        return parsePostfix();
+      };
+      const parsePostfix = (): any => {
+        let e = parsePrimary();
+        while (peek()) {
+          if (peek().v === '.') {
+            next();
+            const prop = next().v;
+            if (peek()?.v === '(') {
+              next();
+              const args: any[] = [];
+              while (peek()?.v !== ')') { args.push(parseExpr()); if (peek()?.v === ',') next(); }
+              expect(')');
+              e = { k: 'mcall', t: e, m: prop, args };
+            } else {
+              e = { k: 'sel', t: e, p: prop };
+            }
+          } else if (peek().v === '[') {
+            next();
+            const idx = parseExpr();
+            expect(']');
+            e = { k: 'idx', t: e, i: idx };
+          } else {
+            break;
+          }
+        }
+        return e;
+      };
+      const parsePrimary = (): any => {
+        const tk = peek();
+        assert.ok(tk, 'Unexpected EOF while parsing firestore.rules function');
+        if (tk.v === '(') { next(); const e = parseExpr(); expect(')'); return e; }
+        if (tk.v === '[') {
+          next();
+          const items: any[] = [];
+          while (peek()?.v !== ']') { items.push(parseExpr()); if (peek()?.v === ',') next(); }
+          expect(']');
+          return { k: 'list', items };
+        }
+        if (tk.t === 'str') { next(); return { k: 'lit', v: tk.v }; }
+        if (tk.t === 'num') { next(); return { k: 'lit', v: Number(tk.v) }; }
+        if (tk.v === 'true') { next(); return { k: 'lit', v: true }; }
+        if (tk.v === 'false') { next(); return { k: 'lit', v: false }; }
+        if (tk.v === 'null') { next(); return { k: 'lit', v: null }; }
+        if (tk.t === 'id') {
+          next();
+          if (peek()?.v === '(') {
+            next();
+            const args: any[] = [];
+            while (peek()?.v !== ')') { args.push(parseExpr()); if (peek()?.v === ',') next(); }
+            expect(')');
+            return { k: 'call', fn: tk.v, args };
+          }
+          return { k: 'id', name: tk.v };
+        }
+        throw new Error(`Unexpected token ${JSON.stringify(tk)}`);
+      };
+      const lets: Array<{ name: string; expr: any }> = [];
+      while (peek()?.v === 'let') {
+        next();
+        const name = next().v;
+        expect('=');
+        const expr = parseExpr();
+        expect(';');
+        lets.push({ name, expr });
+      }
+      expect('return');
+      const ret = parseExpr();
+      expect(';');
+      assert.equal(pos, toks.length, 'Expected no trailing tokens in firestore.rules function');
+      assert.ok(lets.length <= 10, `Firestore Rules allows at most 10 let bindings per function (got ${lets.length})`);
+      return { lets, ret };
+    };
+
+    const parsed = new Map<string, { params: string[]; lets: Array<{ name: string; expr: any }>; ret: any }>();
+    for (const [name, { params, body }] of rawFns) {
+      if (body.includes('/databases/')) continue;
+      parsed.set(name, { params, ...parseBody(body) });
+    }
+    assert.ok(parsed.size >= 75, `Expected >= 75 parsed pure functions, got ${parsed.size}`);
+
+    // Verify all user function call arities across every parsed function
+    const builtins = new Set(['exists', 'get', 'int', 'float', 'string', 'bool']);
+    const verifyCalls = (node: any, owner: string) => {
+      if (!node || typeof node !== 'object') return;
+      if (node.k === 'call' && !builtins.has(node.fn)) {
+        const target = rawFns.get(node.fn);
+        assert.ok(target, `Unknown helper '${node.fn}' called from '${owner}'`);
+        assert.equal(
+          target.params.length,
+          node.args.length,
+          `Arity mismatch calling '${node.fn}' from '${owner}'`
+        );
+      }
+      for (const v of Object.values(node)) {
+        if (Array.isArray(v)) v.forEach((x) => verifyCalls(x, owner));
+        else if (v && typeof v === 'object') verifyCalls(v, owner);
+      }
+    };
+    for (const [name, fn] of parsed) {
+      fn.lets.forEach((l) => verifyCalls(l.expr, name));
+      verifyCalls(fn.ret, name);
+    }
+
+    const evalAst = (node: any, env: Record<string, any>, counter: { n: number }): any => {
+      counter.n += 1;
+      switch (node.k) {
+        case 'lit': return node.v;
+        case 'id':
+          if (node.name in env) return env[node.name];
+          if (['string', 'number', 'bool', 'list', 'map', 'timestamp', 'math'].includes(node.name)) return node.name;
+          throw new Error(`Unknown identifier ${node.name}`);
+        case 'list': return node.items.map((x: any) => evalAst(x, env, counter));
+        case 'un': { const v = evalAst(node.x, env, counter); return node.op === '!' ? !v : -v; }
+        case 'tern': return evalAst(node.c, env, counter) ? evalAst(node.a, env, counter) : evalAst(node.b, env, counter);
+        case 'bin': {
+          if (node.op === '&&') return evalAst(node.l, env, counter) && evalAst(node.r, env, counter);
+          if (node.op === '||') return evalAst(node.l, env, counter) || evalAst(node.r, env, counter);
+          const l = evalAst(node.l, env, counter);
+          const r = evalAst(node.r, env, counter);
+          switch (node.op) {
+            case '+': return l + r;
+            case '-': return l - r;
+            case '*': return l * r;
+            case '/': return l / r;
+            case '==': return l === r;
+            case '!=': return l !== r;
+            case '<': if (typeof l !== 'number' || typeof r !== 'number') throw new Error('type'); return l < r;
+            case '<=': if (typeof l !== 'number' || typeof r !== 'number') throw new Error('type'); return l <= r;
+            case '>': if (typeof l !== 'number' || typeof r !== 'number') throw new Error('type'); return l > r;
+            case '>=': if (typeof l !== 'number' || typeof r !== 'number') throw new Error('type'); return l >= r;
+            case 'in': return Array.isArray(r) ? r.includes(l) : (r && typeof r === 'object' ? l in r : false);
+            case 'is':
+              if (r === 'string') return typeof l === 'string';
+              if (r === 'number') return typeof l === 'number';
+              if (r === 'bool') return typeof l === 'boolean';
+              if (r === 'list') return Array.isArray(l);
+              if (r === 'map') return l !== null && typeof l === 'object' && !Array.isArray(l) && l !== '__TS__';
+              if (r === 'timestamp') return l === '__TS__';
+              return false;
+          }
+          throw new Error(`Unsupported op ${node.op}`);
+        }
+        case 'sel': {
+          const t = evalAst(node.t, env, counter);
+          if (t === null || typeof t !== 'object' || !(node.p in t)) throw new Error(`missing ${node.p}`);
+          return t[node.p];
+        }
+        case 'idx': return evalAst(node.t, env, counter)[evalAst(node.i, env, counter)];
+        case 'call': {
+          const args = node.args.map((a: any) => evalAst(a, env, counter));
+          const fn = parsed.get(node.fn);
+          assert.ok(fn, `Missing function ${node.fn}`);
+          const sub: Record<string, any> = {};
+          fn.params.forEach((p, i) => (sub[p] = args[i]));
+          for (const l of fn.lets) sub[l.name] = evalAst(l.expr, sub, counter);
+          return evalAst(fn.ret, sub, counter);
+        }
+        case 'mcall': {
+          const t = evalAst(node.t, env, counter);
+          const args = node.args.map((a: any) => evalAst(a, env, counter));
+          if (t === 'math' && node.m === 'abs') { if (typeof args[0] !== 'number') throw new Error('abs type'); return Math.abs(args[0]); }
+          if (node.m === 'keys') { if (!t || typeof t !== 'object' || Array.isArray(t)) throw new Error('keys type'); return Object.keys(t); }
+          if (node.m === 'values') { if (!t || typeof t !== 'object' || Array.isArray(t)) throw new Error('values type'); return Object.values(t); }
+          if (node.m === 'size') return Array.isArray(t) || typeof t === 'string' ? t.length : Object.keys(t).length;
+          if (node.m === 'get') { if (!t || typeof t !== 'object' || Array.isArray(t)) throw new Error('get type'); return args[0] in t ? t[args[0]] : args[1]; }
+          if (node.m === 'hasAll') return args[0].every((x: any) => t.includes(x));
+          if (node.m === 'hasOnly') return t.every((x: any) => args[0].includes(x));
+          if (node.m === 'hasAny') return t.some((x: any) => args[0].includes(x));
+          if (node.m === 'join') { if (!Array.isArray(t) || t.some((x: any) => typeof x !== 'string')) throw new Error('join type'); return t.join(args[0]); }
+          if (node.m === 'concat') { if (!Array.isArray(t) || !Array.isArray(args[0])) throw new Error('concat type'); return t.concat(args[0]); }
+          if (node.m === 'removeAll') { if (!Array.isArray(t)) throw new Error('removeAll type'); return t.filter((x: any) => !args[0].includes(x)); }
+          if (node.m === 'matches') {
+            if (typeof t !== 'string') throw new Error('matches type');
+            let pat = args[0] as string;
+            let flags = '';
+            if (pat.startsWith('(?i)')) { pat = pat.slice(4); flags += 'i'; }
+            if (pat.startsWith('(?s)')) { pat = pat.slice(4); flags += 's'; }
+            return new RegExp(`^(?:${pat})$`, flags).test(t);
+          }
+          throw new Error(`Unsupported mcall ${node.m}`);
+        }
+      }
+    };
+
+    const runValidator = (fnName: string, args: any[]) => {
+      const fn = parsed.get(fnName)!;
+      const counter = { n: 0 };
+      try {
+        const sub: Record<string, any> = {};
+        fn.params.forEach((p, i) => (sub[p] = args[i]));
+        for (const l of fn.lets) sub[l.name] = evalAst(l.expr, sub, counter);
+        return { ok: Boolean(evalAst(fn.ret, sub, counter)), n: counter.n };
+      } catch {
+        return { ok: false, n: counter.n };
+      }
+    };
+
+    const makeBaseProd = (id: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      code: `WD-${id.toUpperCase()}`,
+      skuLower: `wd-${id.toLowerCase()}`,
+      name: `Luxury Architectural Product ${id}`,
+      nameLower: `luxury architectural product ${id}`,
+      categoryId: 'wallpaper',
+      material: 'Non-Woven Vinyl',
+      price: 2950,
+      unit: 'per roll',
+      coverageSqFt: 57,
+      availability: 'In Stock',
+      published: true,
+      archived: false,
+      featured: false,
+      mainImage: '/images/studio/wallpaper-hero.png',
+      images: ['/images/studio/wallpaper-hero.png'],
+      rooms: ['Living Room'],
+      styleTags: ['Modern Luxury'],
+      colors: [{ name: 'Warm Ivory', hex: '#FAF8F2' }],
+      searchKeywords: ['wallpaper', 'ivory'],
+      createdAt: '__TS__',
+      updatedAt: '__TS__',
+      ...extra,
+    });
+
+    // Exact CI Run #3 failing payload (prod-valid-full) must pass well under 800 AST nodes (+~50-72 auth < 875)
+    const prodValidFull = makeBaseProd('prod-valid-full', {
+      attributes: {
+        washable: true,
+        fireRetardant: true,
+        thicknessMm: 2.5,
+        surfaceMaterial: 'Non-Woven Textured Vinyl',
+      },
+      cropCoordinates: { x: 12, y: 24, width: 400, height: 400 },
+      mediaGallery: {
+        original: 'https://storage.googleapis.com/walldecor99/p1.webp',
+        thumbnail: '/images/extracted/p1-thumb.webp',
+        textureApprovedForVisualizer: true,
+      },
+    });
+    const rFull = runValidator('isValidProduct', [prodValidFull]);
+    assert.equal(rFull.ok, true, 'prod-valid-full must pass isValidProduct');
+    assert.ok(rFull.n <= 760, `prod-valid-full AST ${rFull.n} must stay <= 760 (leaves >= 240 for auth)`);
+
+    // Complete 54-field max-arrays product (create & update) must pass safely under 1000 incl. auth
+    const maxValidProduct = makeBaseProd('prod-valid-max', {
+      nameHi: 'लक्जरी वॉलपेपर',
+      subcategoryId: 'sub-vinyl',
+      subcategory: 'Textured Vinyl',
+      brand: 'FERROLI',
+      collection: 'Royal Atelier 2026',
+      catalogueName: 'FERROLI Master Vol. 4',
+      description: 'Architectural non-woven embossed wallpaper.',
+      color: 'Warm Ivory',
+      design: 'Botanical Damask',
+      texture: 'Silk Embossed',
+      style: 'Modern Luxury',
+      width: '53cm',
+      height: '10m',
+      thickness: '0.45mm',
+      dimensions: '53cm x 10m',
+      finish: 'Matte Metallic',
+      mrp: 3600,
+      discountPercent: 18,
+      mainImage: 'https://storage.googleapis.com/walldecor99/prod-valid-max/main.webp',
+      thumbnailImage: '/images/extracted/prod-valid-max-thumb.webp',
+      visualizerTextureImage: '/images/extracted/prod-valid-max-texture.webp',
+      images: Array.from({ length: 10 }, (_, i) => `/images/extracted/prod-valid-max-${i}.webp`),
+      installationInfo: 'Apply adhesive onto smooth wall.',
+      trending: true,
+      isNew: true,
+      isDemoData: false,
+      rightsConfirmed: true,
+      supplierSku: 'FER-2026-MAX',
+      sourceCatalogueId: 'cat-ferroli-2026',
+      sourcePageNumber: 42,
+      imageFingerprint: 'sha256-prod-valid-max-01',
+      styleTags: Array.from({ length: 12 }, (_, i) => `luxury-tag-${i}`),
+      rooms: Array.from({ length: 10 }, (_, i) => `Room ${i}`),
+      searchKeywords: Array.from({ length: 30 }, (_, i) => `kw${i}`),
+      colors: [
+        { name: 'Warm Ivory', hex: '#FAF8F2', image: '/images/swatches/ivory.webp' },
+        { name: 'Champagne Gold', hex: '#C5A574', image: '/images/swatches/gold.webp' },
+        { name: 'Slate Mist', hex: '#64748B', image: '/images/swatches/slate.webp' },
+        { name: 'Deep Bronze', hex: '#5C4033', image: 'https://storage.googleapis.com/walldecor99/swatches/bronze.webp' },
+      ],
+      attributes: {
+        washable: true, fireRetardant: true, ecoFriendly: true, stainResistant: true,
+        waterproof: true, scratchResistant: true, thicknessMm: 2.5, warrantyYears: 10,
+        surfaceMaterial: 'Non-Woven Textured Vinyl', finishType: 'Matte Embossed',
+      },
+      cropCoordinates: { x: 12, y: 24, width: 420, height: 420, ymin: 10, xmin: 10, ymax: 960, xmax: 960 },
+      mediaGallery: {
+        original: 'https://storage.googleapis.com/walldecor99/prod-valid-max/original.webp',
+        thumbnail: '/images/extracted/prod-valid-max-thumb.webp',
+        preview: '/images/extracted/prod-valid-max-preview.webp',
+        lifestyle: '/images/extracted/prod-valid-max-lifestyle.webp',
+        texture: '/images/extracted/prod-valid-max-texture.webp',
+        closeup: '/images/extracted/prod-valid-max-closeup.webp',
+        installation: '/images/extracted/prod-valid-max-install.webp',
+        textureApprovedForVisualizer: true,
+      },
+    });
+    const rMax = runValidator('isValidProduct', [maxValidProduct]);
+    assert.equal(rMax.ok, true, 'maxValidProduct must pass isValidProduct');
+    assert.ok(rMax.n <= 920, `maxValidProduct AST ${rMax.n} must stay <= 920`);
+
+    // Complete 39-field max-arrays draft must pass well under 750 AST nodes
+    const maxValidDraft = {
+      id: 'draft-valid-max',
+      importJobId: 'job-2026-01',
+      sourceType: 'pdf',
+      sourceCatalogueId: 'cat-ferroli-2026',
+      sourceCatalogueName: 'FERROLI Master Vol. 4',
+      sourcePageNumber: 18,
+      code: 'WD-DR-MAX',
+      supplierSku: 'FER-DR-18',
+      name: 'Full Draft Product',
+      nameHi: 'ड्राफ्ट',
+      categoryId: 'wallpaper',
+      subcategory: 'Textured Vinyl',
+      brand: 'FERROLI',
+      collection: 'Royal Atelier 2026',
+      material: 'Non-Woven Vinyl',
+      color: 'Warm Ivory',
+      design: 'Damask',
+      texture: 'Embossed',
+      style: 'Luxury',
+      dimensions: '53cm x 10m',
+      coverageSqFt: 57,
+      unit: 'per roll',
+      purchasePrice: 1150,
+      sellingPrice: 2850,
+      mrp: 3500,
+      availability: 'In Stock',
+      mainImage: 'https://storage.googleapis.com/walldecor99/draft-max/main.webp',
+      imageFingerprint: 'sha256-draft-max-01',
+      description: 'Extracted from PDF page 18.',
+      rooms: Array.from({ length: 10 }, (_, i) => `Room ${i}`),
+      styleTags: Array.from({ length: 12 }, (_, i) => `draft-style-${i}`),
+      validationFlags: Array.from({ length: 25 }, (_, i) => `flag-${i}`),
+      status: 'draft',
+      rightsConfirmed: true,
+      cropCoordinates: { x: 10, y: 20, width: 400, height: 400, ymin: 5, xmin: 5, ymax: 950, xmax: 950 },
+      mediaGallery: {
+        original: 'https://storage.googleapis.com/walldecor99/draft-max/original.webp',
+        thumbnail: '/images/extracted/draft-max-thumb.webp',
+        preview: '/images/extracted/draft-max-preview.webp',
+        lifestyle: '/images/extracted/draft-max-lifestyle.webp',
+        texture: '/images/extracted/draft-max-texture.webp',
+        closeup: '/images/extracted/draft-max-closeup.webp',
+        installation: '/images/extracted/draft-max-install.webp',
+        textureApprovedForVisualizer: true,
+      },
+      attributes: {
+        washable: true, fireRetardant: true, ecoFriendly: true, stainResistant: true, waterproof: true,
+        thicknessMm: 2.5, warrantyYears: 10, weightGsm: 320, surfaceMaterial: 'Non-Woven Vinyl', finishType: 'Matte',
+      },
+      createdAt: '__TS__',
+      updatedAt: '__TS__',
+    };
+    const rDraft = runValidator('isValidProductDraft', [maxValidDraft]);
+    assert.equal(rDraft.ok, true, 'maxValidDraft must pass isValidProductDraft');
+    assert.ok(rDraft.n <= 750, `maxValidDraft AST ${rDraft.n} must stay <= 750`);
+
+    // Every single SEED_PRODUCT must pass isValidProduct well under 600 AST nodes
+    for (const prod of SEED_PRODUCTS) {
+      const payload = buildFirestoreProductPayload(
+        { ...prod, published: true, archived: false, isDemoData: prod.isDemoData ?? true },
+        true
+      );
+      const rSeed = runValidator('isValidProduct', [{ ...payload, createdAt: '__TS__', updatedAt: '__TS__' }]);
+      assert.equal(rSeed.ok, true, `SEED_PRODUCT ${prod.id} failed isValidProduct`);
+      assert.ok(rSeed.n <= 600, `SEED_PRODUCT ${prod.id} AST ${rSeed.n} exceeded 600`);
+    }
+
+    // Malicious payloads must be rejected cleanly by intended security checks (NOT expression overflow)
+    const maliciousPayloads: Array<[string, Record<string, unknown>]> = [
+      ['bad tail image URL', makeBaseProd('m1', { images: ['/a.png', '/b.png', '/c.png', '/d.png', '/e.png', 'JavaScript:alert(1)'] })],
+      ['11 images (>10)', makeBaseProd('m2', { images: Array.from({ length: 11 }, (_, i) => `/p${i}.png`) })],
+      ['color with purchasePrice', makeBaseProd('m3', { colors: [{ name: 'Ivory', hex: '#FAF8F2' }, { name: 'Bad', hex: '#000', purchasePrice: 400 }] })],
+      ['empty color map', makeBaseProd('m4', { colors: [{}] })],
+      ['poisoned keyword at index 25', makeBaseProd('m5', { searchKeywords: [...Array.from({ length: 25 }, (_, i) => `kw-${i}`), 'javascript:alert(1)'] })],
+      ['confidential attribute key', makeBaseProd('m6', { attributes: { waterproof: true, purchasePrice: 1250 } })],
+      ['nested map in attribute', makeBaseProd('m7', { attributes: { surfaceMaterial: { supplierName: 'Secret', cost: 800 } } })],
+      ['nested list in attribute', makeBaseProd('m8', { attributes: { washability: ['Washable', 'Secret'] } })],
+      ['disallowed crop key', makeBaseProd('m9', { cropCoordinates: { x: 10, y: 10, width: 100, height: 100, unknownField: 1 } })],
+      ['negative crop coordinate', makeBaseProd('m10', { cropCoordinates: { x: -1, y: 10, width: 100, height: 100 } })],
+      ['data URI in mediaGallery', makeBaseProd('m11', { mediaGallery: { original: 'data:image/svg+xml,<svg/>' } })],
+      ['boolean smuggled into mediaGallery URL', makeBaseProd('m12', { mediaGallery: { original: true, textureApprovedForVisualizer: true } })],
+    ];
+    for (const [label, payload] of maliciousPayloads) {
+      const rMal = runValidator('isValidProduct', [payload]);
+      assert.equal(rMal.ok, false, `Malicious payload "${label}" MUST be rejected`);
+      assert.ok(rMal.n <= 650, `Malicious payload "${label}" evaluated ${rMal.n} expressions — must reject cleanly before hitting 1000`);
     }
   });
 });
