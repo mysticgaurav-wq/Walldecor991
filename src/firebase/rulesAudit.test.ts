@@ -83,21 +83,26 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
   });
 
   it('enforces a strict public allowlist and scalar-only validation in products.attributes (blocks arbitrary keys and nested maps)', () => {
-    const fnMatch = rulesContent.match(/function isValidProductAttributes\(m\)\s*\{([\s\S]*?)\n    \}/);
-    assert.ok(fnMatch, 'Expected isValidProductAttributes(m) in firestore.rules');
+    const fnMatch = rulesContent.match(/function extractAttrStrings\(m\)\s*\{([\s\S]*?)\n    \}/);
+    assert.ok(fnMatch, 'Expected extractAttrStrings(m) in firestore.rules');
     const fnBody = fnMatch[1];
 
-    // Must use strict m.keys().hasOnly([...]) allowlist + scalar-only m.values() validation, NOT a porous denylist
-    assert.match(fnBody, /m\.keys\(\)\.hasOnly\(\[/);
-    assert.match(fnBody, /isAttrScalarList25\(m\.values\(\)\.removeAll\(\[true, false\]\)\)/);
-    assert.match(rulesContent, /function isAttrScalarValue\(v\)/);
-    assert.match(rulesContent, /function isAttrScalarList25\(v\)/);
+    // Must use strict newline-safe keysMatchOnly(...) allowlist + scalar-only m.values() validation, NOT a porous denylist
+    assert.match(fnBody, /keysMatchOnly\(k, n,/);
+    assert.match(fnBody, /attrList25\(m\.values\(\)\.removeAll\(\[true, false\]\)\)/);
+    assert.match(rulesContent, /function attrStr\(v\)/);
+    assert.match(rulesContent, /function attrList25\(v\)/);
+    assert.match(rulesContent, /function isValidProductAttributes\(m\)/);
 
-    // Every allowlisted client key must be present in the strict m.keys().hasOnly([...]) allowlist
+    const allowlistPatternMatch = fnBody.match(/\^\(\(([^)]+)\)/);
+    assert.ok(allowlistPatternMatch, 'Expected anchored allowlist alternation in extractAttrStrings');
+    const ruleAllowedKeys = new Set(allowlistPatternMatch[1].split('|'));
+
+    // Every allowlisted client key must be present in the strict allowlist
     for (const allowedKey of ALLOWED_PUBLIC_PRODUCT_ATTRIBUTE_KEYS) {
       assert.ok(
-        fnBody.includes(`'${allowedKey}'`),
-        `Expected allowlisted spec key '${allowedKey}' in isValidProductAttributes`
+        ruleAllowedKeys.has(allowedKey),
+        `Expected allowlisted spec key '${allowedKey}' in extractAttrStrings`
       );
     }
 
@@ -122,9 +127,9 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
         `Confidential key ${forbiddenKey} must NOT be in ALLOWED_PUBLIC_PRODUCT_ATTRIBUTE_KEYS`
       );
       assert.equal(
-        fnBody.includes(`'${forbiddenKey}'`),
+        ruleAllowedKeys.has(forbiddenKey),
         false,
-        `Confidential key ${forbiddenKey} must NOT appear in isValidProductAttributes allowlist`
+        `Confidential key ${forbiddenKey} must NOT appear in extractAttrStrings allowlist`
       );
     }
 
@@ -214,11 +219,11 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
   });
 
   it('validates every element of bounded URL/string/ID lists and strict nested map validators in firestore.rules', () => {
-    assert.match(rulesContent, /function isSafeUrlList10\(listVal\)[\s\S]*?isSafeJoinedUrls\(listVal\.join\('\\n'\)\)/);
-    assert.match(rulesContent, /function isBoundedStringList12\(listVal, maxLen, maxItemLen\)[\s\S]*?isSafeJoinedStrings\(listVal\.join\('\\n'\)/);
-    assert.match(rulesContent, /function isBoundedIdList20\(listVal, maxLen\)[\s\S]*?isSafeJoinedIds\(listVal\.join\('\\n'\)/);
-    assert.match(rulesContent, /function isStringList\(listVal, maxLen, maxItemLen\)[\s\S]*?isSafeJoinedStrings\(listVal\.join\('\\n'\)/);
-    assert.match(rulesContent, /function isValidCropCoordinates\(m\)[\s\S]*?isValidCropNumList8\(m\.values\(\), m\.size\(\)\)/);
+    assert.match(rulesContent, /function isSafeUrlList10\(listVal\)[\s\S]*?isSafeUrlList\(listVal\)/);
+    assert.match(rulesContent, /function isBoundedStringList12\(listVal, maxLen, maxItemLen\)[\s\S]*?isSafeJoinedStrings\(listVal\.join\('\\n'\), listVal\.size\(\)/);
+    assert.match(rulesContent, /function isBoundedIdList20\(listVal, maxLen\)[\s\S]*?isSafeJoinedIds\(listVal\.join\('\\n'\), listVal\.size\(\)/);
+    assert.match(rulesContent, /function isStringList\(listVal, maxLen, maxItemLen\)[\s\S]*?isSafeJoinedStrings\(listVal\.join\('\\n'\), listVal\.size\(\)/);
+    assert.match(rulesContent, /function isValidCropCoordinates\(m\)[\s\S]*?isCrop8\(v\)/);
     assert.match(rulesContent, /function isValidMediaGallery\(m\)/);
     assert.match(rulesContent, /isOptUrl\(data, 'photoURL', 500\)/);
     assert.match(rulesContent, /isSafeUrlValue\(data\.iconImage, 600\)/);
@@ -409,14 +414,14 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
     assert.ok(DEFAULT_ADMIN_SETTINGS.whatsappNumber.length >= 7 && DEFAULT_ADMIN_SETTINGS.whatsappNumber.length <= 24);
   });
 
-  it('Phase 1B/1C/1E: validates EVERY element of colors (0..11) and searchKeywords/validationFlags/brandsSupplied (0..29) and enforces strict allowlisted attributes', () => {
-    assert.match(rulesContent, /function isValidColorOption\(m\)/);
-    assert.match(rulesContent, /function isValidColorList12Checked\(l, n\)[\s\S]*?l\[0\][\s\S]*?l\[11\]/);
-    assert.match(rulesContent, /function isBoundedStringList30\(listVal, maxLen, maxItemLen\)[\s\S]*?listVal\.size\(\) <= 30[\s\S]*?isSafeJoinedStrings\(listVal\.join\('\\n'\)/);
-    assert.match(rulesContent, /isValidColorList12\(data\.colors\)/);
-    assert.match(rulesContent, /st\.size\(\) <= 12 && rm\.size\(\) <= 10 && kw\.size\(\) <= 30 &&\s*isSafeJoinedStrings\(st\.concat\(rm\)\.concat\(kw\)\.join\('\\n'\), 4220\)/);
+  it('Phase 1B/1C/1E/1F: validates EVERY element of colors (0..11) and searchKeywords/validationFlags/brandsSupplied (0..29) and enforces strict allowlisted attributes', () => {
+    assert.match(rulesContent, /function colorImg\(m\)/);
+    assert.match(rulesContent, /function extractColorUrls\(l\)[\s\S]*?l\[0\][\s\S]*?n <= 12[\s\S]*?colorTail4\(l, 8, n - 8\)/);
+    assert.match(rulesContent, /function isBoundedStringList30\(listVal, maxLen, maxItemLen\)[\s\S]*?listVal\.size\(\) <= 30[\s\S]*?isSafeJoinedStrings\(listVal\.join\('\\n'\), listVal\.size\(\)/);
+    assert.match(rulesContent, /extractColorUrls\(cols\)/);
+    assert.match(rulesContent, /st\.size\(\) <= 12 && rm\.size\(\) <= 10 && kw\.size\(\) <= 30 &&\s*isSafeTagList\(/);
     assert.match(rulesContent, /isBoundedStringList30\(data\.brandsSupplied, 30, 100\)/);
-    assert.match(rulesContent, /rm\.size\(\) <= 10 && st\.size\(\) <= 12 && vf\.size\(\) <= 25 &&\s*isSafeJoinedStrings\(rm\.concat\(st\)\.concat\(vf\)\.join\('\\n'\), 5800\)/);
+    assert.match(rulesContent, /rm\.size\(\) <= 10 && st\.size\(\) <= 12 && vf\.size\(\) <= 25 &&\s*isSafeDraftTagList\(/);
 
     // Verify all 77 seed products' colors & searchKeywords match the tightened rule bounds
     for (const prod of SEED_PRODUCTS) {
@@ -657,44 +662,53 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
       assert.equal(compiledUrlRe.test(ok), true, `isSafeUrlValue regex must accept "${ok}"`);
     }
 
-    // 5. Verify join('\n') regex validators reject poisoned elements at ANY index and accept clean lists
-    const joinedUrlsFn = rulesContent.match(/function isSafeJoinedUrls\(joined\)\s*\{([\s\S]*?)\n    \}/);
-    assert.ok(joinedUrlsFn, 'Expected isSafeJoinedUrls');
-    const joinedUrlRe = new RegExp(joinedUrlsFn[1].match(/joined\.matches\('([^']+)'\)/)![1].replace(/\\\\/g, '\\'));
+    // 5. Verify newline-safe join('\n') validators reject poisoned elements & embedded newlines at ANY index
+    const urlListFn = rulesContent.match(/function isSafeUrlList\(l\)\s*\{([\s\S]*?)\n    \}/);
+    assert.ok(urlListFn, 'Expected isSafeUrlList');
+    assert.match(urlListFn[1], /j\.replace\('\[\^\\\\n\]\+', ''\)\.size\(\) == l\.size\(\) - 1/);
+    const urlListReMatch = urlListFn[1].match(/\(j \+ '\\n'\)\.matches\('([^']+)'\)/);
+    assert.ok(urlListReMatch, 'Expected anchored URL list regex in isSafeUrlList');
+    const joinedUrlRe = new RegExp(urlListReMatch[1].replace(/\\\\/g, '\\'));
     assert.equal(
-      joinedUrlRe.test(['/images/a.png', '/images/b.png', '/images/c.png', '/images/d.png', '/images/e.png', 'JavaScript:alert(1)'].join('\n')),
+      joinedUrlRe.test(['/images/a.png', '/images/b.png', '/images/c.png', '/images/d.png', '/images/e.png', 'JavaScript:alert(1)'].join('\n') + '\n'),
       false,
-      'isSafeJoinedUrls must reject poisoned URL at tail index 5'
+      'isSafeUrlList must reject poisoned URL at tail index 5'
     );
     assert.equal(
-      joinedUrlRe.test(['https://storage.googleapis.com/walldecor99/p1.webp', '/images/studio/wallpaper-hero.png'].join('\n')),
+      joinedUrlRe.test(['https://storage.googleapis.com/walldecor99/p1.webp', '/images/studio/wallpaper-hero.png'].join('\n') + '\n'),
       true,
-      'isSafeJoinedUrls must accept valid https and local paths'
+      'isSafeUrlList must accept valid https and local paths'
     );
     assert.equal(
-      joinedUrlRe.test(['https://storage.googleapis.com/p1.webp\njavascript:alert(1)'].join('\n')),
+      joinedUrlRe.test(['https://storage.googleapis.com/p1.webp\njavascript:alert(1)'].join('\n') + '\n'),
       false,
-      'isSafeJoinedUrls must reject embedded newline smuggling'
+      'isSafeUrlList must reject embedded newline smuggling with dangerous scheme'
     );
 
-    const joinedStrFn = rulesContent.match(/function isSafeJoinedStrings\(joined, maxTotalLen\)\s*\{([\s\S]*?)\n    \}/);
-    assert.ok(joinedStrFn, 'Expected isSafeJoinedStrings');
-    const rawStrPattern = joinedStrFn[1].match(/joined\.matches\('([^']+)'\)/)![1].replace(/\\\\/g, '\\').replace(/^\(\?i\)/, '');
-    const joinedStrDangerRe = new RegExp(`^(?:${rawStrPattern})$`, 'i');
+    const tagListFn = rulesContent.match(/function isSafeTagList\(l\)\s*\{([\s\S]*?)\n    \}/);
+    assert.ok(tagListFn, 'Expected isSafeTagList');
+    assert.match(tagListFn[1], /j\.replace\('\[\^\\\\n\]\+', ''\)\.size\(\) == l\.size\(\) - 1/);
+    const rawTagPattern = tagListFn[1].match(/\('\\n' \+ j\)\.matches\('([^']+)'\)/)![1].replace(/\\\\/g, '\\').replace(/^\(\?i\)/, '');
+    const joinedStrDangerRe = new RegExp(`^(?:${rawTagPattern})$`, 'i');
     assert.equal(
-      joinedStrDangerRe.test([...Array.from({ length: 25 }, (_, i) => `kw-${i}`), 'javascript:alert(1)'].join('\n')),
+      joinedStrDangerRe.test('\n' + [...Array.from({ length: 25 }, (_, i) => `kw-${i}`), 'javascript:alert(1)'].join('\n')),
       true,
-      'isSafeJoinedStrings must match (and therefore reject) poisoned keyword at index 25'
+      'isSafeTagList must match (and therefore reject) poisoned keyword at index 25'
     );
     assert.equal(
-      joinedStrDangerRe.test(['ok', '  DATA:image/svg+xml,<svg/>', 'ok2'].join('\n')),
+      joinedStrDangerRe.test('\n' + ['ok', '  DATA:image/svg+xml,<svg/>', 'ok2'].join('\n')),
       true,
-      'isSafeJoinedStrings must match (and therefore reject) uppercase DATA: URI in middle of list'
+      'isSafeTagList must match (and therefore reject) uppercase DATA: URI in middle of list'
     );
     assert.equal(
-      joinedStrDangerRe.test(['wallpaper', 'ivory', 'data sheet', 'non-woven vinyl'].join('\n')),
+      joinedStrDangerRe.test('\n' + ['ok', 'a'.repeat(121), 'ok2'].join('\n')),
+      true,
+      'isSafeTagList must match (and therefore reject) individual element exceeding 120 chars'
+    );
+    assert.equal(
+      joinedStrDangerRe.test('\n' + ['wallpaper', 'ivory', 'data sheet', 'non-woven vinyl'].join('\n')),
       false,
-      'isSafeJoinedStrings must allow clean architectural keywords'
+      'isSafeTagList must allow clean architectural keywords'
     );
 
     // 6. Verify chunked validators (attributes 0..25, colors 0..12, cropCoordinates 0..8) cover every index with zero gaps or OOB
@@ -730,7 +744,7 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
     }
   });
 
-  it('Phase 1E: parses firestore.rules into CEL AST and verifies prod-valid-full, max-field products/drafts, all 77 seed products, and malicious rejections stay safely below 1000 expressions', () => {
+  it('Phase 1F: parses firestore.rules into CEL AST and verifies full canCreate/canUpdate (Admin & Staff), all 77 seed products, boundary sizes, and 35+ newline/length/type attacks stay safely below 1000 expressions', () => {
     // 1. Extract all function definitions from firestore.rules
     const rawFns = new Map<string, { params: string[]; body: string }>();
     const fnRe = /function\s+([a-zA-Z0-9_]+)\s*\(([^)]*)\)\s*\{/g;
@@ -764,6 +778,19 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
       while (i < s.length) {
         if (/\s/.test(s[i])) { i += 1; continue; }
         if (s[i] === '/' && s[i + 1] === '/') { while (i < s.length && s[i] !== '\n') i += 1; continue; }
+        if (s[i] === '/' && s.slice(i, i + 11) === '/databases/') {
+          let j = i;
+          let pdepth = 0;
+          while (j < s.length) {
+            if (s[j] === '$' && s[j + 1] === '(') { pdepth += 1; j += 2; continue; }
+            if (s[j] === ')' && pdepth > 0) { pdepth -= 1; j += 1; continue; }
+            if (pdepth === 0 && /[\s),;]/.test(s[j])) break;
+            j += 1;
+          }
+          toks.push({ t: 'path', v: s.slice(i, j) });
+          i = j;
+          continue;
+        }
         if (s[i] === "'") {
           let j = i + 1;
           let out = '';
@@ -902,7 +929,8 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
           expect(']');
           return { k: 'list', items };
         }
-        if (tk.t === 'str') { next(); return { k: 'lit', v: tk.v }; }
+        if (tk.v === '{') { next(); expect('}'); return { k: 'map' }; }
+        if (tk.t === 'str' || tk.t === 'path') { next(); return { k: 'lit', v: tk.v }; }
         if (tk.t === 'num') { next(); return { k: 'lit', v: Number(tk.v) }; }
         if (tk.v === 'true') { next(); return { k: 'lit', v: true }; }
         if (tk.v === 'false') { next(); return { k: 'lit', v: false }; }
@@ -939,10 +967,9 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
 
     const parsed = new Map<string, { params: string[]; lets: Array<{ name: string; expr: any }>; ret: any }>();
     for (const [name, { params, body }] of rawFns) {
-      if (body.includes('/databases/')) continue;
       parsed.set(name, { params, ...parseBody(body) });
     }
-    assert.ok(parsed.size >= 75, `Expected >= 75 parsed pure functions, got ${parsed.size}`);
+    assert.ok(parsed.size >= 75, `Expected >= 75 parsed functions, got ${parsed.size}`);
 
     // Verify all user function call arities across every parsed function
     const builtins = new Set(['exists', 'get', 'int', 'float', 'string', 'bool']);
@@ -967,25 +994,36 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
       verifyCalls(fn.ret, name);
     }
 
-    const evalAst = (node: any, env: Record<string, any>, counter: { n: number }): any => {
+    interface EvalCtx {
+      request: { auth: { uid: string; token: Record<string, unknown> } | null; time: string };
+      exists: (p: string) => boolean;
+      get: (p: string) => { data: Record<string, unknown> };
+    }
+
+    const evalAst = (node: any, env: Record<string, any>, ctx: EvalCtx, counter: { n: number }): any => {
       counter.n += 1;
       switch (node.k) {
         case 'lit': return node.v;
+        case 'map': return {};
         case 'id':
           if (node.name in env) return env[node.name];
+          if (node.name === 'request') return ctx.request;
           if (['string', 'number', 'bool', 'list', 'map', 'timestamp', 'math'].includes(node.name)) return node.name;
           throw new Error(`Unknown identifier ${node.name}`);
-        case 'list': return node.items.map((x: any) => evalAst(x, env, counter));
-        case 'un': { const v = evalAst(node.x, env, counter); return node.op === '!' ? !v : -v; }
-        case 'tern': return evalAst(node.c, env, counter) ? evalAst(node.a, env, counter) : evalAst(node.b, env, counter);
+        case 'list': return node.items.map((x: any) => evalAst(x, env, ctx, counter));
+        case 'un': { const v = evalAst(node.x, env, ctx, counter); return node.op === '!' ? !v : -v; }
+        case 'tern': return evalAst(node.c, env, ctx, counter) ? evalAst(node.a, env, ctx, counter) : evalAst(node.b, env, ctx, counter);
         case 'bin': {
-          if (node.op === '&&') return evalAst(node.l, env, counter) && evalAst(node.r, env, counter);
-          if (node.op === '||') return evalAst(node.l, env, counter) || evalAst(node.r, env, counter);
-          const l = evalAst(node.l, env, counter);
-          const r = evalAst(node.r, env, counter);
+          if (node.op === '&&') return evalAst(node.l, env, ctx, counter) && evalAst(node.r, env, ctx, counter);
+          if (node.op === '||') return evalAst(node.l, env, ctx, counter) || evalAst(node.r, env, ctx, counter);
+          const l = evalAst(node.l, env, ctx, counter);
+          const r = evalAst(node.r, env, ctx, counter);
           switch (node.op) {
-            case '+': return l + r;
-            case '-': return l - r;
+            case '+':
+              if (typeof l === 'string' && typeof r === 'string') return l + r;
+              if (typeof l === 'number' && typeof r === 'number') return l + r;
+              throw new Error('+ type');
+            case '-': if (typeof l !== 'number' || typeof r !== 'number') throw new Error('- type'); return l - r;
             case '*': return l * r;
             case '/': return l / r;
             case '==': return l === r;
@@ -1007,27 +1045,39 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
           throw new Error(`Unsupported op ${node.op}`);
         }
         case 'sel': {
-          const t = evalAst(node.t, env, counter);
+          const t = evalAst(node.t, env, ctx, counter);
           if (t === null || typeof t !== 'object' || !(node.p in t)) throw new Error(`missing ${node.p}`);
           return t[node.p];
         }
-        case 'idx': return evalAst(node.t, env, counter)[evalAst(node.i, env, counter)];
+        case 'idx': {
+          const t = evalAst(node.t, env, ctx, counter);
+          const idx = evalAst(node.i, env, ctx, counter);
+          if (!Array.isArray(t) || idx < 0 || idx >= t.length) throw new Error(`idx ${idx}`);
+          return t[idx];
+        }
         case 'call': {
-          const args = node.args.map((a: any) => evalAst(a, env, counter));
+          const args = node.args.map((a: any) => evalAst(a, env, ctx, counter));
+          if (node.fn === 'exists') return ctx.exists(args[0]);
+          if (node.fn === 'get') return ctx.get(args[0]);
+          if (node.fn === 'string') return String(args[0]);
           const fn = parsed.get(node.fn);
           assert.ok(fn, `Missing function ${node.fn}`);
           const sub: Record<string, any> = {};
           fn.params.forEach((p, i) => (sub[p] = args[i]));
-          for (const l of fn.lets) sub[l.name] = evalAst(l.expr, sub, counter);
-          return evalAst(fn.ret, sub, counter);
+          for (const l of fn.lets) sub[l.name] = evalAst(l.expr, sub, ctx, counter);
+          return evalAst(fn.ret, sub, ctx, counter);
         }
         case 'mcall': {
-          const t = evalAst(node.t, env, counter);
-          const args = node.args.map((a: any) => evalAst(a, env, counter));
+          const t = evalAst(node.t, env, ctx, counter);
+          const args = node.args.map((a: any) => evalAst(a, env, ctx, counter));
           if (t === 'math' && node.m === 'abs') { if (typeof args[0] !== 'number') throw new Error('abs type'); return Math.abs(args[0]); }
           if (node.m === 'keys') { if (!t || typeof t !== 'object' || Array.isArray(t)) throw new Error('keys type'); return Object.keys(t); }
           if (node.m === 'values') { if (!t || typeof t !== 'object' || Array.isArray(t)) throw new Error('values type'); return Object.values(t); }
-          if (node.m === 'size') return Array.isArray(t) || typeof t === 'string' ? t.length : Object.keys(t).length;
+          if (node.m === 'size') {
+            if (Array.isArray(t) || typeof t === 'string') return t.length;
+            if (t && typeof t === 'object') return Object.keys(t).length;
+            throw new Error('size type');
+          }
           if (node.m === 'get') { if (!t || typeof t !== 'object' || Array.isArray(t)) throw new Error('get type'); return args[0] in t ? t[args[0]] : args[1]; }
           if (node.m === 'hasAll') return args[0].every((x: any) => t.includes(x));
           if (node.m === 'hasOnly') return t.every((x: any) => args[0].includes(x));
@@ -1035,6 +1085,14 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
           if (node.m === 'join') { if (!Array.isArray(t) || t.some((x: any) => typeof x !== 'string')) throw new Error('join type'); return t.join(args[0]); }
           if (node.m === 'concat') { if (!Array.isArray(t) || !Array.isArray(args[0])) throw new Error('concat type'); return t.concat(args[0]); }
           if (node.m === 'removeAll') { if (!Array.isArray(t)) throw new Error('removeAll type'); return t.filter((x: any) => !args[0].includes(x)); }
+          if (node.m === 'replace') { if (typeof t !== 'string') throw new Error('replace type'); return t.replace(new RegExp(args[0], 'g'), args[1]); }
+          if (node.m === 'diff') {
+            const prev = args[0];
+            const allKeys = new Set([...Object.keys(t), ...Object.keys(prev)]);
+            const affected = [...allKeys].filter((k) => JSON.stringify(t[k]) !== JSON.stringify(prev[k]));
+            return { affectedKeys: () => affected };
+          }
+          if (node.m === 'affectedKeys') return t.affectedKeys();
           if (node.m === 'matches') {
             if (typeof t !== 'string') throw new Error('matches type');
             let pat = args[0] as string;
@@ -1048,14 +1106,25 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
       }
     };
 
-    const runValidator = (fnName: string, args: any[]) => {
+    const adminCtx: EvalCtx = {
+      request: { auth: { uid: 'bootstrap-admin', token: { email: 'aravavin@gmail.com', email_verified: true } }, time: '__TS__' },
+      exists: () => false,
+      get: () => ({ data: {} }),
+    };
+    const staffCtx: EvalCtx = {
+      request: { auth: { uid: 'staff-wp', token: { email: 'staff-wp@walldecor99.com', email_verified: true } }, time: '__TS__' },
+      exists: (p: string) => p.includes('/staff/'),
+      get: () => ({ data: { active: true, assignedCategories: ['wallpaper'] } }),
+    };
+
+    const runValidator = (fnName: string, args: any[], ctx: EvalCtx = adminCtx) => {
       const fn = parsed.get(fnName)!;
       const counter = { n: 0 };
       try {
         const sub: Record<string, any> = {};
         fn.params.forEach((p, i) => (sub[p] = args[i]));
-        for (const l of fn.lets) sub[l.name] = evalAst(l.expr, sub, counter);
-        return { ok: Boolean(evalAst(fn.ret, sub, counter)), n: counter.n };
+        for (const l of fn.lets) sub[l.name] = evalAst(l.expr, sub, ctx, counter);
+        return { ok: Boolean(evalAst(fn.ret, sub, ctx, counter)), n: counter.n };
       } catch {
         return { ok: false, n: counter.n };
       }
@@ -1087,7 +1156,7 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
       ...extra,
     });
 
-    // Exact CI Run #3 failing payload (prod-valid-full) must pass well under 800 AST nodes (+~50-72 auth < 875)
+    // Full canCreateProduct for prod-valid-full (Admin) must stay <= 660 AST nodes (down from 749)
     const prodValidFull = makeBaseProd('prod-valid-full', {
       attributes: {
         washable: true,
@@ -1102,11 +1171,11 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
         textureApprovedForVisualizer: true,
       },
     });
-    const rFull = runValidator('isValidProduct', [prodValidFull]);
-    assert.equal(rFull.ok, true, 'prod-valid-full must pass isValidProduct');
-    assert.ok(rFull.n <= 760, `prod-valid-full AST ${rFull.n} must stay <= 760 (leaves >= 240 for auth)`);
+    const rFull = runValidator('canCreateProduct', ['prod-valid-full', prodValidFull], adminCtx);
+    assert.equal(rFull.ok, true, 'prod-valid-full must pass canCreateProduct');
+    assert.ok(rFull.n <= 660, `prod-valid-full full AST ${rFull.n} must stay <= 660`);
 
-    // Complete 54-field max-arrays product (create & update) must pass safely under 1000 incl. auth
+    // Complete 54-field max-arrays product (create & update, Admin & Staff) must stay safely below 1000
     const maxValidProduct = makeBaseProd('prod-valid-max', {
       nameHi: 'लक्जरी वॉलपेपर',
       subcategoryId: 'sub-vinyl',
@@ -1165,11 +1234,61 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
         textureApprovedForVisualizer: true,
       },
     });
-    const rMax = runValidator('isValidProduct', [maxValidProduct]);
-    assert.equal(rMax.ok, true, 'maxValidProduct must pass isValidProduct');
-    assert.ok(rMax.n <= 920, `maxValidProduct AST ${rMax.n} must stay <= 920`);
+    const rMaxAdmin = runValidator('canCreateProduct', ['prod-valid-max', maxValidProduct], adminCtx);
+    assert.equal(rMaxAdmin.ok, true, 'maxValidProduct must pass canCreateProduct (Admin)');
+    assert.ok(rMaxAdmin.n <= 780, `maxValidProduct Admin full AST ${rMaxAdmin.n} must stay <= 780`);
 
-    // Complete 39-field max-arrays draft must pass well under 750 AST nodes
+    const rMaxStaff = runValidator('canCreateProduct', ['prod-valid-max', maxValidProduct], staffCtx);
+    assert.equal(rMaxStaff.ok, true, 'maxValidProduct must pass canCreateProduct (Staff)');
+    assert.ok(rMaxStaff.n <= 820, `maxValidProduct Staff full AST ${rMaxStaff.n} must stay <= 820`);
+
+    const rMaxUpd3 = runValidator(
+      'canUpdateProduct',
+      [
+        'prod-valid-max',
+        {
+          ...maxValidProduct,
+          attributes: { washable: true, fireRetardant: true, thicknessMm: 3.0, surfaceMaterial: 'Heavyweight Architectural Vinyl' },
+          mediaGallery: { original: 'https://storage.googleapis.com/walldecor99/prod-valid-max/original-v2.webp', textureApprovedForVisualizer: true },
+          cropCoordinates: { x: 16, y: 32, width: 480, height: 480 },
+        },
+        maxValidProduct,
+      ],
+      adminCtx
+    );
+    assert.equal(rMaxUpd3.ok, true, 'maxValidProduct 3-nested update must pass canUpdateProduct (Admin)');
+    assert.ok(rMaxUpd3.n <= 660, `maxValidProduct update AST ${rMaxUpd3.n} must stay <= 660`);
+
+    const staffValidProduct = makeBaseProd('prod-staff-valid-max', {
+      images: Array.from({ length: 10 }, (_, i) => `/images/extracted/staff-wp-${i}.webp`),
+      styleTags: Array.from({ length: 12 }, (_, i) => `wp-style-${i}`),
+      rooms: Array.from({ length: 10 }, (_, i) => `Space ${i}`),
+      searchKeywords: Array.from({ length: 30 }, (_, i) => `wpkw${i}`),
+      attributes: { washable: true, fireRetardant: true, ecoFriendly: true, thicknessMm: 2.2, surfaceMaterial: 'Non-Woven Vinyl' },
+      cropCoordinates: { x: 10, y: 15, width: 400, height: 400 },
+      mediaGallery: { original: 'https://storage.googleapis.com/walldecor99/staff-wp/original.webp', thumbnail: '/images/extracted/staff-wp-thumb.webp', textureApprovedForVisualizer: true },
+    });
+    const rStaffCreate = runValidator('canCreateProduct', ['prod-staff-valid-max', staffValidProduct], staffCtx);
+    assert.equal(rStaffCreate.ok, true, 'prod-staff-valid-max must pass canCreateProduct (Staff)');
+    assert.ok(rStaffCreate.n <= 700, `prod-staff-valid-max Staff AST ${rStaffCreate.n} must stay <= 700`);
+
+    const rStaffUpd = runValidator(
+      'canUpdateProduct',
+      [
+        'prod-staff-valid-max',
+        {
+          ...staffValidProduct,
+          attributes: { washable: true, thicknessMm: 2.4, surfaceMaterial: 'Updated Non-Woven Vinyl' },
+          mediaGallery: { original: 'https://storage.googleapis.com/walldecor99/staff-wp/original-v2.webp', textureApprovedForVisualizer: false },
+        },
+        staffValidProduct,
+      ],
+      staffCtx
+    );
+    assert.equal(rStaffUpd.ok, true, 'prod-staff-valid-max update must pass canUpdateProduct (Staff)');
+    assert.ok(rStaffUpd.n <= 660, `prod-staff-valid-max Staff update AST ${rStaffUpd.n} must stay <= 660`);
+
+    // Complete 39-field max-arrays draft (Admin & Staff, create & update)
     const maxValidDraft = {
       id: 'draft-valid-max',
       importJobId: 'job-2026-01',
@@ -1223,22 +1342,77 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
       createdAt: '__TS__',
       updatedAt: '__TS__',
     };
-    const rDraft = runValidator('isValidProductDraft', [maxValidDraft]);
-    assert.equal(rDraft.ok, true, 'maxValidDraft must pass isValidProductDraft');
-    assert.ok(rDraft.n <= 750, `maxValidDraft AST ${rDraft.n} must stay <= 750`);
+    const rDraftAdmin = runValidator('canCreateProductDraft', ['draft-valid-max', maxValidDraft], adminCtx);
+    assert.equal(rDraftAdmin.ok, true, 'maxValidDraft must pass canCreateProductDraft (Admin)');
+    assert.ok(rDraftAdmin.n <= 640, `maxValidDraft Admin full AST ${rDraftAdmin.n} must stay <= 640`);
 
-    // Every single SEED_PRODUCT must pass isValidProduct well under 600 AST nodes
+    const staffMaxDraft: Record<string, unknown> = { ...maxValidDraft };
+    delete staffMaxDraft.purchasePrice;
+    const rDraftStaff = runValidator('canCreateProductDraft', ['draft-valid-max', staffMaxDraft], staffCtx);
+    assert.equal(rDraftStaff.ok, true, 'staffMaxDraft must pass canCreateProductDraft (Staff)');
+    assert.ok(rDraftStaff.n <= 680, `staffMaxDraft Staff full AST ${rDraftStaff.n} must stay <= 680`);
+
+    const rDraftStaffUpd = runValidator(
+      'canUpdateProductDraft',
+      [
+        'draft-valid-max',
+        { ...staffMaxDraft, status: 'approved', attributes: { washable: true, thicknessMm: 2.8, surfaceMaterial: 'Verified Vinyl' } },
+        staffMaxDraft,
+      ],
+      staffCtx
+    );
+    assert.equal(rDraftStaffUpd.ok, true, 'staffMaxDraft update must pass canUpdateProductDraft (Staff)');
+    assert.ok(rDraftStaffUpd.n <= 640, `staffMaxDraft Staff update AST ${rDraftStaffUpd.n} must stay <= 640`);
+
+    // Verify all color counts 0..12, crop counts 0..8, and attribute counts 0..25 work with zero OOB/gaps
+    for (let n = 0; n <= 12; n += 1) {
+      const colors = Array.from({ length: n }, (_, i) => ({ name: `Shade ${i}`, hex: '#FAF8F2', image: `/images/swatches/s${i}.webp` }));
+      assert.equal(runValidator('isValidColorList12', [colors]).ok, true, `isValidColorList12 failed at n=${n}`);
+    }
+    assert.equal(
+      runValidator('isValidColorList12', [Array.from({ length: 13 }, (_, i) => ({ name: `S${i}`, hex: '#000' }))]).ok,
+      false,
+      'isValidColorList12 must reject n=13'
+    );
+
+    const cropKeys = ['x', 'y', 'width', 'height', 'ymin', 'xmin', 'ymax', 'xmax'];
+    for (let n = 0; n <= 8; n += 1) {
+      const crop = Object.fromEntries(cropKeys.slice(0, n).map((k, i) => [k, i * 100 + 0.5]));
+      assert.equal(runValidator('isValidCropCoordinates', [crop]).ok, true, `isValidCropCoordinates failed at n=${n}`);
+    }
+    assert.equal(runValidator('isValidCropCoordinates', [{ x: 0, y: 10000, width: 10000.0, height: 0.00001 }]).ok, true);
+    assert.equal(runValidator('isValidCropCoordinates', [{ x: -0.001, y: 10, width: 10, height: 10 }]).ok, false);
+    assert.equal(runValidator('isValidCropCoordinates', [{ x: 10000.001, y: 10, width: 10, height: 10 }]).ok, false);
+    assert.equal(runValidator('isValidCropCoordinates', [{ x: '10', y: 10, width: 10, height: 10 }]).ok, false);
+
+    const attrKeyList = [...ALLOWED_PUBLIC_PRODUCT_ATTRIBUTE_KEYS];
+    for (let n = 0; n <= 25; n += 1) {
+      const attrs = Object.fromEntries(attrKeyList.slice(0, n).map((k, i) => [k, i % 2 === 0 ? `val-${i}` : i * 1.5]));
+      assert.equal(runValidator('isValidProductAttributes', [attrs]).ok, true, `isValidProductAttributes failed at n=${n}`);
+    }
+    assert.equal(
+      runValidator('isValidProductAttributes', [Object.fromEntries(attrKeyList.slice(0, 26).map((k) => [k, 'v']))]).ok,
+      false,
+      'isValidProductAttributes must reject n=26'
+    );
+
+    // Verify isBoundedIdList20 blocks embedded-newline ID smuggling
+    assert.equal(runValidator('isBoundedIdList20', [['wallpaper', 'flooring'], 20]).ok, true);
+    assert.equal(runValidator('isBoundedIdList20', [['wallpaper\nflooring'], 20]).ok, false);
+
+    // Every single SEED_PRODUCT must pass full canCreateProduct well under 580 AST nodes
     for (const prod of SEED_PRODUCTS) {
       const payload = buildFirestoreProductPayload(
         { ...prod, published: true, archived: false, isDemoData: prod.isDemoData ?? true },
         true
       );
-      const rSeed = runValidator('isValidProduct', [{ ...payload, createdAt: '__TS__', updatedAt: '__TS__' }]);
-      assert.equal(rSeed.ok, true, `SEED_PRODUCT ${prod.id} failed isValidProduct`);
-      assert.ok(rSeed.n <= 600, `SEED_PRODUCT ${prod.id} AST ${rSeed.n} exceeded 600`);
+      const rSeed = runValidator('canCreateProduct', [prod.id, { ...payload, createdAt: '__TS__', updatedAt: '__TS__' }], adminCtx);
+      assert.equal(rSeed.ok, true, `SEED_PRODUCT ${prod.id} failed canCreateProduct`);
+      assert.ok(rSeed.n <= 580, `SEED_PRODUCT ${prod.id} AST ${rSeed.n} exceeded 580`);
     }
 
-    // Malicious payloads must be rejected cleanly by intended security checks (NOT expression overflow)
+    // Malicious payloads (original + Phase 1F embedded-newline, per-field-length & type-confusion attacks)
+    // MUST be rejected cleanly by intended security checks (NOT expression overflow)
     const maliciousPayloads: Array<[string, Record<string, unknown>]> = [
       ['bad tail image URL', makeBaseProd('m1', { images: ['/a.png', '/b.png', '/c.png', '/d.png', '/e.png', 'JavaScript:alert(1)'] })],
       ['11 images (>10)', makeBaseProd('m2', { images: Array.from({ length: 11 }, (_, i) => `/p${i}.png`) })],
@@ -1252,11 +1426,41 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
       ['negative crop coordinate', makeBaseProd('m10', { cropCoordinates: { x: -1, y: 10, width: 100, height: 100 } })],
       ['data URI in mediaGallery', makeBaseProd('m11', { mediaGallery: { original: 'data:image/svg+xml,<svg/>' } })],
       ['boolean smuggled into mediaGallery URL', makeBaseProd('m12', { mediaGallery: { original: true, textureApprovedForVisualizer: true } })],
+      // Phase 1F embedded-newline & per-field-length & type-confusion regression attacks
+      ['embedded newline in mainImage URL', makeBaseProd('m13', { mainImage: 'https://safe.com/a.webp\nhttps://evil.com/b.webp' })],
+      ['embedded newline in images[] URL', makeBaseProd('m14', { images: ['https://safe.com/a.webp\n/evil.webp'] })],
+      ['mainImage exceeding 600 chars', makeBaseProd('m15', { mainImage: `https://safe.com/${'a'.repeat(590)}` })],
+      ['brand exceeding 120 chars', makeBaseProd('m16', { brand: 'A'.repeat(121), description: '' })],
+      ['embedded newline in brand', makeBaseProd('m17', { brand: 'FERROLI\nINJECTED' })],
+      ['non-string brand (number)', makeBaseProd('m18', { brand: 12345 })],
+      ['javascript URI in brand', makeBaseProd('m19', { brand: 'javascript:alert(1)' })],
+      ['nameHi exceeding 200 chars', makeBaseProd('m20', { nameHi: 'अ'.repeat(201) })],
+      ['embedded newline in nameHi', makeBaseProd('m21', { nameHi: 'लाइन1\nलाइन2' })],
+      ['description exceeding 2000 chars', makeBaseProd('m22', { description: 'x'.repeat(2001) })],
+      ['non-string description (list)', makeBaseProd('m23', { description: ['not', 'a', 'string'] })],
+      ['installationInfo exceeding 1500 chars', makeBaseProd('m24', { installationInfo: 'x'.repeat(1501) })],
+      ['non-string installationInfo (map)', makeBaseProd('m25', { installationInfo: { step: 1 } })],
+      ['embedded newline in styleTags', makeBaseProd('m26', { styleTags: ['ok\njavascript:alert(1)'] })],
+      ['styleTag exceeding 120 chars', makeBaseProd('m27', { styleTags: ['a'.repeat(121)] })],
+      ['embedded newline in color.name', makeBaseProd('m28', { colors: [{ name: 'Red\nBlue', hex: '#fff' }] })],
+      ['color missing required name', makeBaseProd('m29', { colors: [{ hex: '#fff' }] })],
+      ['color hex exceeding 20 chars', makeBaseProd('m30', { colors: [{ name: 'Red', hex: 'x'.repeat(21) }] })],
+      ['embedded newline in color.image', makeBaseProd('m31', { colors: [{ name: 'Red', hex: '#fff', image: 'https://a.com/1.webp\nhttps://b.com/2.webp' }] })],
+      ['colors empty string type confusion', makeBaseProd('m32', { colors: '' })],
+      ['colors empty map type confusion', makeBaseProd('m33', { colors: {} })],
+      ['embedded newline in top-level key', makeBaseProd('m34', { ['brand\ncolor']: 'x' })],
+      ['embedded newline in attribute key', makeBaseProd('m35', { attributes: { ['washable\nfireRating']: true } })],
+      ['attribute string exceeding 120 chars', makeBaseProd('m36', { attributes: { surfaceMaterial: 'a'.repeat(121) } })],
+      ['embedded newline in attribute string', makeBaseProd('m37', { attributes: { surfaceMaterial: 'ok\njavascript:alert(1)' } })],
+      ['string smuggled as textureApprovedForVisualizer', makeBaseProd('m38', { mediaGallery: { textureApprovedForVisualizer: 'yes' } })],
+      ['embedded newline in mediaGallery URL', makeBaseProd('m39', { mediaGallery: { original: 'https://a.com/1.webp\nhttps://b.com/2.webp' } })],
+      ['string crop coordinate', makeBaseProd('m40', { cropCoordinates: { x: '10', y: 10, width: 100, height: 100 } })],
+      ['embedded newline in required name', makeBaseProd('m41', { name: 'Line1\nLine2' })],
     ];
     for (const [label, payload] of maliciousPayloads) {
-      const rMal = runValidator('isValidProduct', [payload]);
+      const rMal = runValidator('canCreateProduct', [String(payload.id), payload], adminCtx);
       assert.equal(rMal.ok, false, `Malicious payload "${label}" MUST be rejected`);
-      assert.ok(rMal.n <= 650, `Malicious payload "${label}" evaluated ${rMal.n} expressions — must reject cleanly before hitting 1000`);
+      assert.ok(rMal.n <= 680, `Malicious payload "${label}" evaluated ${rMal.n} expressions — must reject cleanly before hitting 1000`);
     }
   });
 });

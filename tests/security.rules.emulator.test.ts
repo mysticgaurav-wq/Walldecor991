@@ -953,6 +953,91 @@ describe('WALLDECOR99 Firebase Emulator Security Rules Integration Suite (Isolat
         updatedAt: serverTimestamp(),
       })
     );
+    // Phase 1F hardening: embedded-newline, per-field length, and type-confusion bypass attempts MUST fail
+    await assertFails(
+      updateDoc(doc(adminDb, 'products', 'prod-valid-max'), {
+        mainImage: 'https://storage.googleapis.com/walldecor99/a.webp\nhttps://evil.example/b.webp',
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      updateDoc(doc(adminDb, 'products', 'prod-valid-max'), {
+        images: ['https://storage.googleapis.com/walldecor99/a.webp\n/evil.webp'],
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      updateDoc(doc(adminDb, 'products', 'prod-valid-max'), {
+        brand: 'A'.repeat(121),
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      updateDoc(doc(adminDb, 'products', 'prod-valid-max'), {
+        mainImage: 'https://storage.googleapis.com/walldecor99/' + 'a'.repeat(570),
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      updateDoc(doc(adminDb, 'products', 'prod-valid-max'), {
+        brand: 'FERROLI\nINJECTED',
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      updateDoc(doc(adminDb, 'products', 'prod-valid-max'), {
+        styleTags: ['luxury\njavascript:alert(1)'],
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      updateDoc(doc(adminDb, 'products', 'prod-valid-max'), {
+        colors: [{ hex: '#FAF8F2' }],
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      updateDoc(doc(adminDb, 'products', 'prod-valid-max'), {
+        colors: [{ name: 'Ivory', hex: '#FAF8F2', image: 'https://storage.googleapis.com/a.webp\nhttps://evil.example/b.webp' }],
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      updateDoc(doc(adminDb, 'products', 'prod-valid-max'), {
+        mediaGallery: {
+          original: 'https://storage.googleapis.com/a.webp\nhttps://evil.example/b.webp',
+          textureApprovedForVisualizer: true,
+        },
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      updateDoc(doc(adminDb, 'products', 'prod-valid-max'), {
+        mediaGallery: {
+          original: 'https://storage.googleapis.com/a.webp',
+          textureApprovedForVisualizer: 'yes',
+        },
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      updateDoc(doc(adminDb, 'products', 'prod-valid-max'), {
+        cropCoordinates: { x: '10', y: 10, width: 100, height: 100 },
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      updateDoc(doc(adminDb, 'products', 'prod-valid-max'), {
+        attributes: { surfaceMaterial: 'Vinyl\njavascript:alert(1)' },
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      updateDoc(doc(adminDb, 'products', 'prod-valid-max'), {
+        attributes: { surfaceMaterial: 'a'.repeat(121) },
+        updatedAt: serverTimestamp(),
+      })
+    );
 
     // Complete max-field ProductDraft create & update (Super Admin & Category-Scoped Staff)
     const maxValidDraft = makeBaseDraft('draft-valid-max', {
@@ -1043,6 +1128,18 @@ describe('WALLDECOR99 Firebase Emulator Security Rules Integration Suite (Isolat
     await assertFails(
       updateDoc(doc(adminDb, 'productDrafts', 'draft-valid-max'), {
         mediaGallery: { original: 'javascript:alert(1)' },
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      updateDoc(doc(adminDb, 'productDrafts', 'draft-valid-max'), {
+        mainImage: 'https://storage.googleapis.com/walldecor99/draft.webp\nhttps://evil.example/x.webp',
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      updateDoc(doc(adminDb, 'productDrafts', 'draft-valid-max'), {
+        validationFlags: ['flag-ok\njavascript:alert(1)'],
         updatedAt: serverTimestamp(),
       })
     );

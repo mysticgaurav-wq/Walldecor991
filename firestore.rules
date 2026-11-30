@@ -11,7 +11,7 @@ service cloud.firestore {
     // Global Hardened Primitives
     // =========================================================================
     function isValidId(id) {
-      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.matches('^[a-zA-Z0-9_\\-]{1,128}$');
     }
 
     function incoming() {
@@ -132,205 +132,208 @@ service cloud.firestore {
       return v == null || (v >= 0 && v <= hi);
     }
 
-    function isSafeJoinedUrls(joined) {
-      return joined.size() <= 7813 &&
-        joined.matches('^((|https://[^\\n]+|/[^/\\n][^\\n]*)(\\n(|https://[^\\n]+|/[^/\\n][^\\n]*))*)$');
+    // Newline-safe O(1) allowlist key check for large maps (products, attributes, productDrafts)
+    // Callers guarantee k is a non-empty rules.List of map keys with n == k.size().
+    function keysMatchOnly(k, n, pat) {
+      let j = k.join('\n');
+      return j.replace('[^\\n]+', '').size() == n - 1 &&
+        (j + '\n').matches(pat);
+    }
+
+    // Newline-safe single-pass URL list validator:
+    // - l.join('\n') enforces every element is a string
+    // - replace('[^\n]+', '').size() == l.size() - 1 proves zero embedded '\n' in any element
+    // - !matches('[\s\S]*[^\n]{601}[\s\S]*') enforces every individual URL <= 600 chars
+    // - anchored per-line match allows only '', https://..., or /[^/]... with no '\r'
+    function isSafeUrlList(l) {
+      let j = l.join('\n');
+      return j.replace('[^\\n]+', '').size() == l.size() - 1 &&
+        !j.matches('[\\s\\S]*[^\\n]{601}[\\s\\S]*') &&
+        (j + '\n').matches('^((|https://[^\\r\\n]+|/[^/\\r\\n][^\\r\\n]*)\\n)+$');
+    }
+
+    function isSafeJoinedUrls(joined, expectedCount) {
+      return joined.replace('[^\\n]+', '').size() == expectedCount - 1 &&
+        !joined.matches('[\\s\\S]*[^\\n]{601}[\\s\\S]*') &&
+        (joined + '\n').matches('^((|https://[^\\r\\n]+|/[^/\\r\\n][^\\r\\n]*)\\n)+$');
     }
 
     function isSafeUrlList10(listVal) {
       return listVal is list &&
         listVal.size() <= 10 &&
-        (listVal.size() == 0 || isSafeJoinedUrls(listVal.join('\n')));
+        (listVal.size() == 0 || isSafeUrlList(listVal));
     }
 
-    function isSafeJoinedStrings(joined, maxTotalLen) {
+    // Newline-safe single-pass scalar string list validator (<= 120 chars per element, no embedded '\n', no dangerous URI schemes)
+    function isSafeTagList(l) {
+      let j = l.join('\n');
+      return j.replace('[^\\n]+', '').size() == l.size() - 1 &&
+        !('\n' + j).matches('(?i)[\\s\\S]*([^\\n]{121}|\\n\\s*(data|javascript|vbscript|file|blob):)[\\s\\S]*');
+    }
+
+    // Newline-safe draft string list validator (allows up to 160 chars per item for validationFlags)
+    function isSafeDraftTagList(l) {
+      let j = l.join('\n');
+      return j.replace('[^\\n]+', '').size() == l.size() - 1 &&
+        !('\n' + j).matches('(?i)[\\s\\S]*([^\\n]{161}|\\n\\s*(data|javascript|vbscript|file|blob):)[\\s\\S]*');
+    }
+
+    function isSafeJoinedStrings(joined, expectedCount, maxTotalLen) {
       return joined.size() <= maxTotalLen &&
-        !joined.matches('(?i)(^|[\\s\\S]*\\n)\\s*(data|javascript|vbscript|file|blob):[\\s\\S]*');
+        joined.replace('[^\\n]+', '').size() == expectedCount - 1 &&
+        !('\n' + joined).matches('(?i)[\\s\\S]*([^\\n]{129}|\\n\\s*(data|javascript|vbscript|file|blob):)[\\s\\S]*');
     }
 
     function isBoundedStringList12(listVal, maxLen, maxItemLen) {
       return listVal is list &&
         listVal.size() <= maxLen &&
         listVal.size() <= 12 &&
-        (listVal.size() == 0 || isSafeJoinedStrings(listVal.join('\n'), maxLen * (maxItemLen + 1)));
+        (listVal.size() == 0 || isSafeJoinedStrings(listVal.join('\n'), listVal.size(), maxLen * (maxItemLen + 1)));
     }
 
-    function isSafeJoinedIds(joined, maxTotalLen) {
+    function isSafeJoinedIds(joined, expectedCount, maxTotalLen) {
       return joined.size() <= maxTotalLen &&
-        joined.matches('^[a-zA-Z0-9_\\-]+(\\n[a-zA-Z0-9_\\-]+)*$');
+        joined.replace('[^\\n]+', '').size() == expectedCount - 1 &&
+        (joined + '\n').matches('^([a-zA-Z0-9_\\-]{1,128}\\n)+$');
     }
 
     function isBoundedIdList20(listVal, maxLen) {
       return listVal is list &&
         listVal.size() <= maxLen &&
         listVal.size() <= 20 &&
-        (listVal.size() == 0 || isSafeJoinedIds(listVal.join('\n'), maxLen * 129));
+        (listVal.size() == 0 || isSafeJoinedIds(listVal.join('\n'), listVal.size(), maxLen * 129));
     }
 
     function isBoundedStringList30(listVal, maxLen, maxItemLen) {
       return listVal is list &&
         listVal.size() <= maxLen &&
         listVal.size() <= 30 &&
-        (listVal.size() == 0 || isSafeJoinedStrings(listVal.join('\n'), maxLen * (maxItemLen + 1)));
+        (listVal.size() == 0 || isSafeJoinedStrings(listVal.join('\n'), listVal.size(), maxLen * (maxItemLen + 1)));
     }
 
-    function isValidColorOption(m) {
-      return m is map &&
-        m.keys().hasOnly(['name', 'hex', 'image']) &&
-        m.values().join('\n').matches('(?s)^.{1,680}$') &&
-        m.get('image', '').matches('^(|https://.+|/[^/].*)$');
+    function colorImg(m) {
+      return (m.keys().hasOnly(['name', 'hex', 'image']) &&
+        [m.name, m.get('hex', '')].join('\n').matches('^.{1,60}\\n.{0,20}$'))
+        ? m.get('image', '') : 'javascript:bad';
     }
 
-    function isColorRem3(l, i, rem) {
-      return rem == 0 || (
-        isValidColorOption(l[i]) && (rem == 1 || (
-        isValidColorOption(l[i + 1]) && (rem == 2 ||
-        isValidColorOption(l[i + 2])))));
+    function colorTail4(l, i, rem) {
+      return rem == 4 ? [colorImg(l[i]), colorImg(l[i + 1]), colorImg(l[i + 2]), colorImg(l[i + 3])] :
+        rem == 1 ? [colorImg(l[i])] :
+        rem == 2 ? [colorImg(l[i]), colorImg(l[i + 1])] :
+        [colorImg(l[i]), colorImg(l[i + 1]), colorImg(l[i + 2])];
     }
 
-    function isValidColorList12Checked(l, n) {
-      return n <= 12 && (
-        n == 0 || (
-          n < 4 ? isColorRem3(l, 0, n) : (
-            isValidColorOption(l[0]) && isValidColorOption(l[1]) &&
-            isValidColorOption(l[2]) && isValidColorOption(l[3]) && (
-              n < 8 ? isColorRem3(l, 4, n - 4) : (
-                isValidColorOption(l[4]) && isValidColorOption(l[5]) &&
-                isValidColorOption(l[6]) && isValidColorOption(l[7]) && (
-                  n < 12 ? isColorRem3(l, 8, n - 8) : (
-                    isValidColorOption(l[8]) && isValidColorOption(l[9]) &&
-                    isValidColorOption(l[10]) && isValidColorOption(l[11])
-                  )
-                )
-              )
-            )
-          )
-        )
-      );
+    function extractColorUrls(l) {
+      let n = l is list ? l.size() : -1;
+      return n == 0 ? [] :
+        n == 4 ? [colorImg(l[0]), colorImg(l[1]), colorImg(l[2]), colorImg(l[3])] :
+        n == 1 ? [colorImg(l[0])] :
+        n == 2 ? [colorImg(l[0]), colorImg(l[1])] :
+        n == 3 ? [colorImg(l[0]), colorImg(l[1]), colorImg(l[2])] :
+        n < 0 ? ['javascript:bad'] :
+        n <= 8 ? [colorImg(l[0]), colorImg(l[1]), colorImg(l[2]), colorImg(l[3])].concat(colorTail4(l, 4, n - 4)) :
+        n <= 12 ? [colorImg(l[0]), colorImg(l[1]), colorImg(l[2]), colorImg(l[3]), colorImg(l[4]), colorImg(l[5]), colorImg(l[6]), colorImg(l[7])].concat(colorTail4(l, 8, n - 8)) :
+        ['javascript:bad'];
     }
 
     function isValidColorList12(listVal) {
-      return listVal is list && isValidColorList12Checked(listVal, listVal.size());
+      let urls = extractColorUrls(listVal);
+      return urls.size() == 0 || isSafeUrlList(urls);
     }
 
     function isStringList(listVal, maxLen, maxItemLen) {
       return listVal is list &&
         listVal.size() <= maxLen &&
-        (listVal.size() == 0 || isSafeJoinedStrings(listVal.join('\n'), maxLen * (maxItemLen + 1)));
+        (listVal.size() == 0 || isSafeJoinedStrings(listVal.join('\n'), listVal.size(), maxLen * (maxItemLen + 1)));
     }
 
-    function isCropRange(x) {
-      return x >= 0 && x <= 10000;
+    function isCrop4(v) {
+      return ([
+        string(v[0] + 0), string(v[1] + 0), string(v[2] + 0), string(v[3] + 0)
+      ].join('\n') + '\n').matches('^((10000(\\.0+)?|[0-9]{1,4}(\\.[0-9]+)?|[1-9](\\.[0-9]+)?[eE]-[0-9]+)\\n){4}$');
+    }
+
+    function isCrop8(v) {
+      return ([
+        string(v[0] + 0), string(v[1] + 0), string(v[2] + 0), string(v[3] + 0),
+        string(v[4] + 0), string(v[5] + 0), string(v[6] + 0), string(v[7] + 0)
+      ].join('\n') + '\n').matches('^((10000(\\.0+)?|[0-9]{1,4}(\\.[0-9]+)?|[1-9](\\.[0-9]+)?[eE]-[0-9]+)\\n){8}$');
     }
 
     function isCropRem3(v, i, rem) {
-      return rem == 0 || (
-        isCropRange(v[i]) && (rem == 1 || (
-        isCropRange(v[i + 1]) && (rem == 2 ||
-        isCropRange(v[i + 2])))));
-    }
-
-    function isValidCropNumList8(v, n) {
-      return n == 0 || (
-        n < 4 ? isCropRem3(v, 0, n) : (
-          isCropRange(v[0]) && isCropRange(v[1]) &&
-          isCropRange(v[2]) && isCropRange(v[3]) && (
-            n < 8 ? isCropRem3(v, 4, n - 4) : (
-              isCropRange(v[4]) && isCropRange(v[5]) &&
-              isCropRange(v[6]) && isCropRange(v[7])
-            )
-          )
-        )
-      );
+      return math.abs(v[i] - 5000) <= 5000 && (rem == 1 || (
+        math.abs(v[i + 1] - 5000) <= 5000 && (rem == 2 ||
+        math.abs(v[i + 2] - 5000) <= 5000)));
     }
 
     function isValidCropCoordinates(m) {
-      return m is map &&
-        m.keys().hasOnly(['x', 'y', 'width', 'height', 'ymin', 'xmin', 'ymax', 'xmax']) &&
-        isValidCropNumList8(m.values(), m.size());
-    }
-
-    function isValidGalleryUrls(urls, expected) {
-      return urls.size() == expected && (expected == 0 || isSafeJoinedUrls(urls.join('\n')));
-    }
-
-    function isValidMediaGallery(m) {
-      return m is map &&
-        m.keys().hasOnly([
-          'original', 'thumbnail', 'preview', 'lifestyle',
-          'texture', 'closeup', 'installation', 'textureApprovedForVisualizer'
-        ]) &&
-        m.get('textureApprovedForVisualizer', false) is bool &&
-        isValidGalleryUrls(
-          m.values().removeAll([true, false]),
-          m.size() - ('textureApprovedForVisualizer' in m ? 1 : 0)
-        );
-    }
-
-    function isAttrScalarValue(v) {
-      return (v is string && v.size() <= 120 && !v.matches('(?i)^\\s*(data|javascript|vbscript|file|blob):.*')) ||
-        (v is number && math.abs(v) <= 1000000);
-    }
-
-    function isAttrScalarRem4(v, i, rem) {
-      return rem == 0 || (
-        isAttrScalarValue(v[i]) && (rem == 1 || (
-        isAttrScalarValue(v[i + 1]) && (rem == 2 || (
-        isAttrScalarValue(v[i + 2]) && (rem == 3 ||
-        isAttrScalarValue(v[i + 3])))))));
-    }
-
-    function isAttrScalarList25(v) {
+      let v = m.values();
       let n = v.size();
       return n == 0 || (
-        n < 5 ? isAttrScalarRem4(v, 0, n) : (
-          isAttrScalarValue(v[0]) && isAttrScalarValue(v[1]) && isAttrScalarValue(v[2]) && isAttrScalarValue(v[3]) && isAttrScalarValue(v[4]) && (
-            n < 10 ? isAttrScalarRem4(v, 5, n - 5) : (
-              isAttrScalarValue(v[5]) && isAttrScalarValue(v[6]) && isAttrScalarValue(v[7]) && isAttrScalarValue(v[8]) && isAttrScalarValue(v[9]) && (
-                n < 15 ? isAttrScalarRem4(v, 10, n - 10) : (
-                  isAttrScalarValue(v[10]) && isAttrScalarValue(v[11]) && isAttrScalarValue(v[12]) && isAttrScalarValue(v[13]) && isAttrScalarValue(v[14]) && (
-                    n < 20 ? isAttrScalarRem4(v, 15, n - 15) : (
-                      isAttrScalarValue(v[15]) && isAttrScalarValue(v[16]) && isAttrScalarValue(v[17]) && isAttrScalarValue(v[18]) && isAttrScalarValue(v[19]) && (
-                        n < 25 ? isAttrScalarRem4(v, 20, n - 20) : (
-                          isAttrScalarValue(v[20]) && isAttrScalarValue(v[21]) && isAttrScalarValue(v[22]) && isAttrScalarValue(v[23]) && isAttrScalarValue(v[24])
-                        )
-                      )
-                    )
-                  )
-                )
-              )
-            )
-          )
+        m.keys().hasOnly(['x', 'y', 'width', 'height', 'ymin', 'xmin', 'ymax', 'xmax']) && (
+          n == 4 ? isCrop4(v) :
+          n == 8 ? isCrop8(v) :
+          n < 4 ? isCropRem3(v, 0, n) :
+          (isCrop4(v) && isCropRem3(v, 4, n - 4))
         )
       );
     }
 
-    function isValidProductAttributes(m) {
-      return m is map &&
-        m.size() <= 25 &&
-        m.keys().hasOnly([
-          // Wallpaper & Customized Wallpaper specs
-          'rollWidth', 'rollLength', 'coveragePerRollSqFt', 'patternRepeat',
-          'washability', 'backingType', 'surfaceMaterial', 'seamType',
-          // Wall Panels & Fluted Panels specs
-          'panelWidth', 'panelHeight', 'thicknessMm', 'coreMaterial',
-          'finishType', 'waterproof', 'fireRetardant',
-          // Flooring specs
-          'plankSize', 'wearLayerMm', 'boxCoverageSqFt', 'installationSystem',
-          // Blinds specs
-          'blindType', 'fabricType', 'opacity', 'controlType', 'customSizingSupported',
-          // UV Marble Sheets specs
-          'sheetSize', 'bookmatchSupport',
-          // Glass Film specs
-          'filmType', 'privacyLevel', 'uvRejectionPercent',
-          // Artificial Grass specs
-          'pileHeightMm', 'densityStitches', 'uvResistant', 'drainageSupport',
-          // Standard public architectural specs
-          'acousticRating', 'warrantyYears', 'washable', 'installationType',
-          'ecoFriendly', 'stainResistant', 'scratchResistant', 'antiSlipRating',
-          'fireRating', 'weightGsm'
+    function extractGalleryUrls(m) {
+      let k = m.keys();
+      let urls = m.values().removeAll([true, false]);
+      return (k.hasOnly([
+          'original', 'thumbnail', 'preview', 'lifestyle',
+          'texture', 'closeup', 'installation', 'textureApprovedForVisualizer'
         ]) &&
-        isAttrScalarList25(m.values().removeAll([true, false]));
+        urls.size() == k.size() - ('textureApprovedForVisualizer' in m ? 1 : 0))
+        ? urls : ['javascript:bad'];
+    }
+
+    function isValidMediaGallery(m) {
+      let urls = extractGalleryUrls(m);
+      return urls.size() == 0 || isSafeUrlList(urls);
+    }
+
+    function attrStr(v) {
+      return v is string ? v : (math.abs(v) <= 1000000 ? '' : 'javascript:bad');
+    }
+
+    function attrSlice5(v, i, rem) {
+      return rem == 5 ? [attrStr(v[i]), attrStr(v[i + 1]), attrStr(v[i + 2]), attrStr(v[i + 3]), attrStr(v[i + 4])] :
+        rem == 4 ? [attrStr(v[i]), attrStr(v[i + 1]), attrStr(v[i + 2]), attrStr(v[i + 3])] :
+        rem == 3 ? [attrStr(v[i]), attrStr(v[i + 1]), attrStr(v[i + 2])] :
+        rem == 2 ? [attrStr(v[i]), attrStr(v[i + 1])] :
+        [attrStr(v[i])];
+    }
+
+    function attrList25(v) {
+      let n = v.size();
+      return n == 0 ? [] :
+        n == 4 ? [attrStr(v[0]), attrStr(v[1]), attrStr(v[2]), attrStr(v[3])] :
+        n == 1 ? [attrStr(v[0])] :
+        n == 2 ? [attrStr(v[0]), attrStr(v[1])] :
+        n == 3 ? [attrStr(v[0]), attrStr(v[1]), attrStr(v[2])] :
+        n == 5 ? [attrStr(v[0]), attrStr(v[1]), attrStr(v[2]), attrStr(v[3]), attrStr(v[4])] :
+        n <= 10 ? [attrStr(v[0]), attrStr(v[1]), attrStr(v[2]), attrStr(v[3]), attrStr(v[4])].concat(attrSlice5(v, 5, n - 5)) :
+        n <= 15 ? attrSlice5(v, 0, 5).concat(attrSlice5(v, 5, 5)).concat(attrSlice5(v, 10, n - 10)) :
+        n <= 20 ? attrSlice5(v, 0, 5).concat(attrSlice5(v, 5, 5)).concat(attrSlice5(v, 10, 5)).concat(attrSlice5(v, 15, n - 15)) :
+        attrSlice5(v, 0, 5).concat(attrSlice5(v, 5, 5)).concat(attrSlice5(v, 10, 5)).concat(attrSlice5(v, 15, 5)).concat(attrSlice5(v, 20, n - 20));
+    }
+
+    function extractAttrStrings(m) {
+      let k = m.keys();
+      let n = k.size();
+      return n == 0 ? [] :
+        (n <= 25 && keysMatchOnly(k, n, '^((rollWidth|rollLength|coveragePerRollSqFt|patternRepeat|washability|backingType|surfaceMaterial|seamType|panelWidth|panelHeight|thicknessMm|coreMaterial|finishType|waterproof|fireRetardant|plankSize|wearLayerMm|boxCoverageSqFt|installationSystem|blindType|fabricType|opacity|controlType|customSizingSupported|sheetSize|bookmatchSupport|filmType|privacyLevel|uvRejectionPercent|pileHeightMm|densityStitches|uvResistant|drainageSupport|acousticRating|warrantyYears|washable|installationType|ecoFriendly|stainResistant|scratchResistant|antiSlipRating|fireRating|weightGsm)\\n)+$'))
+          ? attrList25(m.values().removeAll([true, false]))
+          : ['javascript:bad'];
+    }
+
+    function isValidProductAttributes(m) {
+      let strs = extractAttrStrings(m);
+      return strs.size() == 0 || isSafeTagList(strs);
     }
 
     // =========================================================================
@@ -378,93 +381,75 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
-    function isValidProductBase(data) {
-      let k = data.keys();
-      let imgs = data.get('images', []);
-      let st = data.get('styleTags', []);
-      let rm = data.get('rooms', []);
-      let kw = data.get('searchKeywords', []);
-      return k.hasAll([
-          'id', 'code', 'skuLower', 'name', 'nameLower', 'categoryId',
-          'material', 'price', 'unit', 'coverageSqFt', 'availability',
-          'published', 'archived', 'featured', 'createdAt', 'updatedAt'
-        ]) &&
-        k.hasOnly([
-          'id', 'code', 'skuLower', 'name', 'nameLower', 'nameHi',
-          'categoryId', 'subcategoryId', 'subcategory', 'brand', 'collection',
-          'catalogueName', 'description', 'material', 'color', 'colors',
-          'design', 'texture', 'style', 'styleTags', 'rooms',
-          'width', 'height', 'thickness', 'dimensions', 'finish',
-          'coverageSqFt', 'unit', 'price', 'mrp', 'discountPercent',
-          'availability', 'mainImage', 'images', 'thumbnailImage',
-          'visualizerTextureImage', 'installationInfo', 'featured',
-          'trending', 'isNew', 'published', 'archived', 'isDemoData',
-          'searchKeywords', 'attributes', 'supplierSku', 'sourceCatalogueId',
-          'sourcePageNumber', 'cropCoordinates', 'mediaGallery',
-          'imageFingerprint', 'rightsConfirmed', 'createdAt', 'updatedAt'
-        ]) &&
+    function isValidProductCore(d, cols, attrs, crop, gal) {
+      let k = d.keys();
+      let imgs = d.get('images', []);
+      let st = d.get('styleTags', []);
+      let rm = d.get('rooms', []);
+      let kw = d.get('searchKeywords', []);
+      return keysMatchOnly(k, k.size(), '^((id|code|skuLower|name|nameLower|nameHi|categoryId|subcategoryId|subcategory|brand|collection|catalogueName|description|material|color|colors|design|texture|style|styleTags|rooms|width|height|thickness|dimensions|finish|coverageSqFt|unit|price|mrp|discountPercent|availability|mainImage|images|thumbnailImage|visualizerTextureImage|installationInfo|featured|trending|isNew|published|archived|isDemoData|searchKeywords|attributes|supplierSku|sourceCatalogueId|sourcePageNumber|cropCoordinates|mediaGallery|imageFingerprint|rightsConfirmed|createdAt|updatedAt)\\n)+$') &&
         [
-          data.categoryId, data.code, data.skuLower, data.name,
-          data.nameLower, data.material, data.unit, data.availability
-        ].join('\n').matches('^[a-zA-Z0-9_\\-]{1,128}\\n.{2,40}\\n.{2,40}\\n.{2,180}\\n.{2,180}\\n.{1,140}\\n(per roll|per panel|per sqft|per piece)\\n(In Stock|Low Stock|Made to Order|Out of Stock)$') &&
-        data.coverageSqFt > 0 && data.coverageSqFt <= 10000 &&
-        data.price > 0 && data.price <= 10000000 &&
+          d.categoryId, d.code, d.skuLower, d.name,
+          d.nameLower, d.material, d.unit, d.availability, d.get('nameHi', '')
+        ].join('\n').matches('^[a-zA-Z0-9_\\-]{1,128}\\n.{2,40}\\n.{2,40}\\n.{2,180}\\n.{2,180}\\n.{1,140}\\n(per roll|per panel|per sqft|per piece)\\n(In Stock|Low Stock|Made to Order|Out of Stock)\\n.{0,200}$') &&
+        d.coverageSqFt > 0 && d.coverageSqFt <= 10000 &&
+        d.price > 0 && d.price <= 10000000 &&
         [
-          data.featured, data.published, data.archived,
-          data.get('trending', false), data.get('isNew', false),
-          data.get('isDemoData', false), data.get('rightsConfirmed', false)
+          d.featured, d.published, d.archived,
+          d.get('trending', false), d.get('isNew', false),
+          d.get('isDemoData', false), d.get('rightsConfirmed', false)
         ].hasOnly([true, false]) &&
-        [
-          data.get('nameHi', ''), data.get('subcategoryId', ''), data.get('subcategory', ''),
-          data.get('brand', ''), data.get('collection', ''), data.get('catalogueName', ''),
-          data.get('color', ''), data.get('design', ''), data.get('texture', ''),
-          data.get('style', ''), data.get('width', ''), data.get('height', ''),
-          data.get('thickness', ''), data.get('dimensions', ''), data.get('finish', ''),
-          data.get('supplierSku', ''), data.get('sourceCatalogueId', ''), data.get('imageFingerprint', ''),
-          data.get('description', ''), data.get('installationInfo', '')
-        ].join('\n').size() <= 5700 &&
-        isOptRng(data.get('mrp', 0), 10000000) &&
-        isOptRng(data.get('discountPercent', 0), 95) &&
-        isOptRng(data.get('sourcePageNumber', 0), 5000) &&
+        (d.get('description', '') + '').size() <= 2000 &&
+        (d.get('installationInfo', '') + '').size() <= 1500 &&
+        math.abs(d.get('mrp', 0) - 5000000) <= 5000000 &&
+        math.abs(d.get('discountPercent', 0) - 47.5) <= 47.5 &&
+        math.abs(d.get('sourcePageNumber', 0) - 2500) <= 2500 &&
         imgs.size() <= 10 &&
-        isSafeJoinedUrls(imgs.concat([
-          data.get('mainImage', ''),
-          data.get('thumbnailImage', ''),
-          data.get('visualizerTextureImage', '')
-        ]).join('\n')) &&
+        isSafeUrlList(imgs.concat([
+          d.get('mainImage', ''),
+          d.get('thumbnailImage', ''),
+          d.get('visualizerTextureImage', '')
+        ]).concat(extractGalleryUrls(gal)).concat(extractColorUrls(cols))) &&
         st.size() <= 12 && rm.size() <= 10 && kw.size() <= 30 &&
-        isSafeJoinedStrings(st.concat(rm).concat(kw).join('\n'), 4220);
+        isSafeTagList([
+          d.get('subcategoryId', ''), d.get('subcategory', ''),
+          d.get('brand', ''), d.get('collection', ''), d.get('catalogueName', ''),
+          d.get('color', ''), d.get('design', ''), d.get('texture', ''),
+          d.get('style', ''), d.get('width', ''), d.get('height', ''),
+          d.get('thickness', ''), d.get('dimensions', ''), d.get('finish', ''),
+          d.get('supplierSku', ''), d.get('sourceCatalogueId', ''), d.get('imageFingerprint', '')
+        ].concat(st).concat(rm).concat(kw).concat(extractAttrStrings(attrs))) &&
+        isValidCropCoordinates(crop);
     }
 
-    function isValidProduct(data) {
-      return isValidProductBase(data) &&
-        (!('colors' in data) || isValidColorList12(data.colors)) &&
-        (!('attributes' in data) || isValidProductAttributes(data.attributes)) &&
-        (!('cropCoordinates' in data) || isValidCropCoordinates(data.cropCoordinates)) &&
-        (!('mediaGallery' in data) || isValidMediaGallery(data.mediaGallery));
+    function isValidProductBase(d) {
+      return isValidProductCore(d, [], {}, {}, {});
     }
 
-    function isValidProductNested(data, changed) {
-      return (!('colors' in data) || !('colors' in changed) || isValidColorList12(data.colors)) &&
-        (!('attributes' in data) || !('attributes' in changed) || isValidProductAttributes(data.attributes)) &&
-        (!('cropCoordinates' in data) || !('cropCoordinates' in changed) || isValidCropCoordinates(data.cropCoordinates)) &&
-        (!('mediaGallery' in data) || !('mediaGallery' in changed) || isValidMediaGallery(data.mediaGallery));
+    function isValidProduct(d) {
+      return isValidProductCore(
+        d,
+        d.get('colors', []),
+        d.get('attributes', {}),
+        d.get('cropCoordinates', {}),
+        d.get('mediaGallery', {})
+      );
     }
 
     function canCreateProduct(productId, d) {
       return isVerified() &&
-        isValidId(productId) &&
-        d.get('id', '') == productId &&
-        d.get('createdAt', null) == request.time &&
-        d.get('updatedAt', null) == request.time &&
-        (isVerifiedSuperAdmin() || isVerifiedStaffAssignedCategory(d.get('categoryId', ''))) &&
+        productId.matches('^[a-zA-Z0-9_\\-]{1,128}$') &&
+        d.id == productId &&
+        d.createdAt == request.time &&
+        d.updatedAt == request.time &&
+        (isVerifiedSuperAdmin() || isVerifiedStaffAssignedCategory(d.categoryId)) &&
         isValidProduct(d);
     }
 
     function canRoleUpdateProduct(d, prev, changed) {
       return (isVerifiedSuperAdmin() && !changed.hasAny(['id', 'createdAt', 'isDemoData'])) ||
         (isVerifiedStaffAssignedCategory(prev.categoryId) &&
-          d.get('categoryId', '') == prev.categoryId &&
+          d.categoryId == prev.categoryId &&
           changed.hasOnly([
             'name', 'nameLower', 'nameHi', 'description', 'availability',
             'mainImage', 'images', 'thumbnailImage', 'visualizerTextureImage',
@@ -476,13 +461,18 @@ service cloud.firestore {
     function canUpdateProduct(productId, d, prev) {
       let changed = d.diff(prev).affectedKeys();
       return isVerified() &&
-        isValidId(productId) &&
-        d.get('id', '') == prev.id &&
-        d.get('createdAt', null) == prev.createdAt &&
-        d.get('updatedAt', null) == request.time &&
+        productId.matches('^[a-zA-Z0-9_\\-]{1,128}$') &&
+        d.id == prev.id &&
+        d.createdAt == prev.createdAt &&
+        d.updatedAt == request.time &&
         canRoleUpdateProduct(d, prev, changed) &&
-        isValidProductBase(d) &&
-        isValidProductNested(d, changed);
+        isValidProductCore(
+          d,
+          'colors' in changed ? d.get('colors', []) : [],
+          'attributes' in changed ? d.get('attributes', {}) : {},
+          'cropCoordinates' in changed ? d.get('cropCoordinates', {}) : {},
+          'mediaGallery' in changed ? d.get('mediaGallery', {}) : {}
+        );
     }
 
     function isValidProductCommercial(data) {
@@ -857,63 +847,55 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
-    function isValidProductDraftBase(data) {
-      let k = data.keys();
-      let rm = data.get('rooms', []);
-      let st = data.get('styleTags', []);
-      let vf = data.get('validationFlags', []);
-      return k.hasAll(['id', 'sourceType', 'name', 'categoryId', 'unit', 'availability', 'status', 'createdAt', 'updatedAt']) &&
-        k.hasOnly([
-          'id', 'importJobId', 'sourceType', 'sourceCatalogueId', 'sourceCatalogueName',
-          'sourcePageNumber', 'cropCoordinates', 'code', 'supplierSku', 'name', 'nameHi',
-          'categoryId', 'subcategory', 'brand', 'collection', 'material', 'color', 'design',
-          'texture', 'style', 'dimensions', 'coverageSqFt', 'unit', 'purchasePrice',
-          'sellingPrice', 'mrp', 'availability', 'mainImage', 'mediaGallery',
-          'imageFingerprint', 'description', 'rooms', 'styleTags', 'attributes',
-          'validationFlags', 'status', 'rightsConfirmed', 'createdAt', 'updatedAt'
-        ]) &&
+    function isValidProductDraftCore(d, crop, gal, attrs) {
+      let k = d.keys();
+      let rm = d.get('rooms', []);
+      let st = d.get('styleTags', []);
+      let vf = d.get('validationFlags', []);
+      return keysMatchOnly(k, k.size(), '^((id|importJobId|sourceType|sourceCatalogueId|sourceCatalogueName|sourcePageNumber|cropCoordinates|code|supplierSku|name|nameHi|categoryId|subcategory|brand|collection|material|color|design|texture|style|dimensions|coverageSqFt|unit|purchasePrice|sellingPrice|mrp|availability|mainImage|mediaGallery|imageFingerprint|description|rooms|styleTags|attributes|validationFlags|status|rightsConfirmed|createdAt|updatedAt)\\n)+$') &&
         [
-          data.categoryId, data.name, data.sourceType,
-          data.unit, data.availability, data.status
-        ].join('\n').matches('^[a-zA-Z0-9_\\-]{1,128}\\n.{1,180}\\n(pdf|excel|csv|images|zip|manual)\\n(per roll|per panel|per sqft|per piece)\\n(In Stock|Low Stock|Made to Order|Out of Stock)\\n(draft|approved|rejected|published)$') &&
-        data.get('rightsConfirmed', false) is bool &&
-        [
-          data.get('importJobId', ''), data.get('sourceCatalogueId', ''), data.get('sourceCatalogueName', ''),
-          data.get('code', ''), data.get('supplierSku', ''), data.get('nameHi', ''),
-          data.get('subcategory', ''), data.get('brand', ''), data.get('collection', ''),
-          data.get('material', ''), data.get('color', ''), data.get('design', ''),
-          data.get('texture', ''), data.get('style', ''), data.get('dimensions', ''),
-          data.get('imageFingerprint', ''), data.get('description', '')
-        ].join('\n').size() <= 4200 &&
-        isOptRng(data.get('sourcePageNumber', 0), 5000) &&
-        isOptRng(data.get('coverageSqFt', 0), 10000) &&
-        isNullableRng(data.get('purchasePrice', null), 10000000) &&
-        isNullableRng(data.get('sellingPrice', null), 10000000) &&
-        isNullableRng(data.get('mrp', null), 10000000) &&
-        isSafeJoinedUrls(data.get('mainImage', '')) &&
+          d.categoryId, d.name, d.sourceType,
+          d.unit, d.availability, d.status,
+          d.get('nameHi', ''), d.get('sourceCatalogueName', ''), d.get('material', ''),
+          d.get('importJobId', ''), d.get('sourceCatalogueId', '')
+        ].join('\n').matches('^[a-zA-Z0-9_\\-]{1,128}\\n.{1,180}\\n(pdf|excel|csv|images|zip|manual)\\n(per roll|per panel|per sqft|per piece)\\n(In Stock|Low Stock|Made to Order|Out of Stock)\\n(draft|approved|rejected|published)\\n.{0,200}\\n.{0,140}\\n.{0,140}\\n.{0,128}\\n.{0,128}$') &&
+        d.get('rightsConfirmed', false) is bool &&
+        (d.get('description', '') + '').size() <= 2000 &&
+        math.abs(d.get('sourcePageNumber', 0) - 2500) <= 2500 &&
+        math.abs(d.get('coverageSqFt', 0) - 5000) <= 5000 &&
+        isNullableRng(d.get('purchasePrice', null), 10000000) &&
+        isNullableRng(d.get('sellingPrice', null), 10000000) &&
+        isNullableRng(d.get('mrp', null), 10000000) &&
+        isSafeUrlList([d.get('mainImage', '')].concat(extractGalleryUrls(gal))) &&
         rm.size() <= 10 && st.size() <= 12 && vf.size() <= 25 &&
-        isSafeJoinedStrings(rm.concat(st).concat(vf).join('\n'), 5800);
+        isSafeDraftTagList([
+          d.get('code', ''), d.get('supplierSku', ''),
+          d.get('subcategory', ''), d.get('brand', ''), d.get('collection', ''),
+          d.get('color', ''), d.get('design', ''), d.get('texture', ''),
+          d.get('style', ''), d.get('dimensions', ''), d.get('imageFingerprint', '')
+        ].concat(rm).concat(st).concat(vf).concat(extractAttrStrings(attrs))) &&
+        isValidCropCoordinates(crop);
     }
 
-    function isValidProductDraft(data) {
-      return isValidProductDraftBase(data) &&
-        (!('cropCoordinates' in data) || isValidCropCoordinates(data.cropCoordinates)) &&
-        (!('mediaGallery' in data) || isValidMediaGallery(data.mediaGallery)) &&
-        (!('attributes' in data) || isValidProductAttributes(data.attributes));
+    function isValidProductDraftBase(d) {
+      return isValidProductDraftCore(d, {}, {}, {});
     }
 
-    function isValidProductDraftNested(data, changed) {
-      return (!('cropCoordinates' in data) || !('cropCoordinates' in changed) || isValidCropCoordinates(data.cropCoordinates)) &&
-        (!('mediaGallery' in data) || !('mediaGallery' in changed) || isValidMediaGallery(data.mediaGallery)) &&
-        (!('attributes' in data) || !('attributes' in changed) || isValidProductAttributes(data.attributes));
+    function isValidProductDraft(d) {
+      return isValidProductDraftCore(
+        d,
+        d.get('cropCoordinates', {}),
+        d.get('mediaGallery', {}),
+        d.get('attributes', {})
+      );
     }
 
     function canCreateProductDraft(draftId, d) {
       return isVerified() &&
-        isValidId(draftId) &&
-        d.get('id', '') == draftId &&
-        d.get('createdAt', null) == request.time &&
-        d.get('updatedAt', null) == request.time &&
+        draftId.matches('^[a-zA-Z0-9_\\-]{1,128}$') &&
+        d.id == draftId &&
+        d.createdAt == request.time &&
+        d.updatedAt == request.time &&
         (
           isVerifiedSuperAdmin() ||
           (isVerifiedStaffAssignedCategory(d.get('categoryId', '')) &&
@@ -939,13 +921,17 @@ service cloud.firestore {
     function canUpdateProductDraft(draftId, d, prev) {
       let changed = d.diff(prev).affectedKeys();
       return isVerified() &&
-        isValidId(draftId) &&
-        d.get('id', '') == prev.id &&
-        d.get('createdAt', null) == prev.createdAt &&
-        d.get('updatedAt', null) == request.time &&
+        draftId.matches('^[a-zA-Z0-9_\\-]{1,128}$') &&
+        d.id == prev.id &&
+        d.createdAt == prev.createdAt &&
+        d.updatedAt == request.time &&
         canRoleUpdateProductDraft(d, prev, changed) &&
-        isValidProductDraftBase(d) &&
-        isValidProductDraftNested(d, changed);
+        isValidProductDraftCore(
+          d,
+          'cropCoordinates' in changed ? d.get('cropCoordinates', {}) : {},
+          'mediaGallery' in changed ? d.get('mediaGallery', {}) : {},
+          'attributes' in changed ? d.get('attributes', {}) : {}
+        );
     }
 
     function isValidImportJob(data) {
