@@ -90,7 +90,7 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
     // Must use strict newline-safe keysMatchOnly(...) allowlist + scalar-only m.values() validation, NOT a porous denylist
     assert.match(fnBody, /keysMatchOnly\(k, n,/);
     assert.match(fnBody, /attrList25\(m\.values\(\)\.removeAll\(\[true, false\]\)\)/);
-    assert.match(rulesContent, /function attrStr\(v\)/);
+    assert.match(rulesContent, /function attrSlice5\(v, i, rem\)[\s\S]*?string\(v\[i\]\)/);
     assert.match(rulesContent, /function attrList25\(v\)/);
     assert.match(rulesContent, /function isValidProductAttributes\(m\)/);
 
@@ -223,7 +223,7 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
     assert.match(rulesContent, /function isBoundedStringList12\(listVal, maxLen, maxItemLen\)[\s\S]*?isSafeJoinedStrings\(listVal\.join\('\\n'\), listVal\.size\(\)/);
     assert.match(rulesContent, /function isBoundedIdList20\(listVal, maxLen\)[\s\S]*?isSafeJoinedIds\(listVal\.join\('\\n'\), listVal\.size\(\)/);
     assert.match(rulesContent, /function isStringList\(listVal, maxLen, maxItemLen\)[\s\S]*?isSafeJoinedStrings\(listVal\.join\('\\n'\), listVal\.size\(\)/);
-    assert.match(rulesContent, /function isValidCropCoordinates\(m\)[\s\S]*?isCrop8\(v\)/);
+    assert.match(rulesContent, /function isValidCropCoordinates\(m\)[\s\S]*?string\(-m\.x\)[\s\S]*?string\(-m\.xmax\)/);
     assert.match(rulesContent, /function isValidMediaGallery\(m\)/);
     assert.match(rulesContent, /isOptUrl\(data, 'photoURL', 500\)/);
     assert.match(rulesContent, /isSafeUrlValue\(data\.iconImage, 600\)/);
@@ -415,8 +415,8 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
   });
 
   it('Phase 1B/1C/1E/1F: validates EVERY element of colors (0..11) and searchKeywords/validationFlags/brandsSupplied (0..29) and enforces strict allowlisted attributes', () => {
-    assert.match(rulesContent, /function colorImg\(m\)/);
-    assert.match(rulesContent, /function extractColorUrls\(l\)[\s\S]*?l\[0\][\s\S]*?n <= 12[\s\S]*?colorTail4\(l, 8, n - 8\)/);
+    assert.match(rulesContent, /function colorImg\(m, ck\)/);
+    assert.match(rulesContent, /function extractColorUrls\(l\)[\s\S]*?l\[0\][\s\S]*?n <= 12[\s\S]*?colorTail4\(l, 8, n - 8, ck\)/);
     assert.match(rulesContent, /function isBoundedStringList30\(listVal, maxLen, maxItemLen\)[\s\S]*?listVal\.size\(\) <= 30[\s\S]*?isSafeJoinedStrings\(listVal\.join\('\\n'\), listVal\.size\(\)/);
     assert.match(rulesContent, /extractColorUrls\(cols\)/);
     assert.match(rulesContent, /st\.size\(\) <= 12 && rm\.size\(\) <= 10 && kw\.size\(\) <= 30 &&\s*isSafeTagList\(/);
@@ -1011,7 +1011,12 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
           if (['string', 'number', 'bool', 'list', 'map', 'timestamp', 'math'].includes(node.name)) return node.name;
           throw new Error(`Unknown identifier ${node.name}`);
         case 'list': return node.items.map((x: any) => evalAst(x, env, ctx, counter));
-        case 'un': { const v = evalAst(node.x, env, ctx, counter); return node.op === '!' ? !v : -v; }
+        case 'un': {
+          const v = evalAst(node.x, env, ctx, counter);
+          if (node.op === '!') return !v;
+          if (typeof v !== 'number') throw new Error('unary - type');
+          return -v;
+        }
         case 'tern': return evalAst(node.c, env, ctx, counter) ? evalAst(node.a, env, ctx, counter) : evalAst(node.b, env, ctx, counter);
         case 'bin': {
           if (node.op === '&&') return evalAst(node.l, env, ctx, counter) && evalAst(node.r, env, ctx, counter);
@@ -1059,7 +1064,13 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
           const args = node.args.map((a: any) => evalAst(a, env, ctx, counter));
           if (node.fn === 'exists') return ctx.exists(args[0]);
           if (node.fn === 'get') return ctx.get(args[0]);
-          if (node.fn === 'string') return String(args[0]);
+          if (node.fn === 'string') {
+            const v = args[0];
+            if ((typeof v !== 'string' && typeof v !== 'number' && typeof v !== 'boolean') || v === '__TS__') {
+              throw new Error('string() type');
+            }
+            return String(v);
+          }
           const fn = parsed.get(node.fn);
           assert.ok(fn, `Missing function ${node.fn}`);
           const sub: Record<string, any> = {};
@@ -1173,9 +1184,10 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
     });
     const rFull = runValidator('canCreateProduct', ['prod-valid-full', prodValidFull], adminCtx);
     assert.equal(rFull.ok, true, 'prod-valid-full must pass canCreateProduct');
-    assert.ok(rFull.n <= 660, `prod-valid-full full AST ${rFull.n} must stay <= 660`);
+    assert.ok(rFull.n <= 610, `prod-valid-full full AST ${rFull.n} must stay <= 610`);
 
     // Complete 54-field max-arrays product (create & update, Admin & Staff) must stay safely below 1000
+    // Phase P6: 54-key Pigeonhole fast path + unary-negation numeric regex cuts maxValidProduct below old prod-valid-full (630)
     const maxValidProduct = makeBaseProd('prod-valid-max', {
       nameHi: 'लक्जरी वॉलपेपर',
       subcategoryId: 'sub-vinyl',
@@ -1234,13 +1246,14 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
         textureApprovedForVisualizer: true,
       },
     });
+    assert.equal(Object.keys(maxValidProduct).length, 54, 'maxValidProduct must exercise all 54 allowlisted fields');
     const rMaxAdmin = runValidator('canCreateProduct', ['prod-valid-max', maxValidProduct], adminCtx);
     assert.equal(rMaxAdmin.ok, true, 'maxValidProduct must pass canCreateProduct (Admin)');
-    assert.ok(rMaxAdmin.n <= 780, `maxValidProduct Admin full AST ${rMaxAdmin.n} must stay <= 780`);
+    assert.ok(rMaxAdmin.n <= 620, `maxValidProduct Admin full AST ${rMaxAdmin.n} must stay <= 620`);
 
     const rMaxStaff = runValidator('canCreateProduct', ['prod-valid-max', maxValidProduct], staffCtx);
     assert.equal(rMaxStaff.ok, true, 'maxValidProduct must pass canCreateProduct (Staff)');
-    assert.ok(rMaxStaff.n <= 820, `maxValidProduct Staff full AST ${rMaxStaff.n} must stay <= 820`);
+    assert.ok(rMaxStaff.n <= 660, `maxValidProduct Staff full AST ${rMaxStaff.n} must stay <= 660`);
 
     const rMaxUpd3 = runValidator(
       'canUpdateProduct',
@@ -1257,7 +1270,7 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
       adminCtx
     );
     assert.equal(rMaxUpd3.ok, true, 'maxValidProduct 3-nested update must pass canUpdateProduct (Admin)');
-    assert.ok(rMaxUpd3.n <= 660, `maxValidProduct update AST ${rMaxUpd3.n} must stay <= 660`);
+    assert.ok(rMaxUpd3.n <= 540, `maxValidProduct update AST ${rMaxUpd3.n} must stay <= 540`);
 
     const staffValidProduct = makeBaseProd('prod-staff-valid-max', {
       images: Array.from({ length: 10 }, (_, i) => `/images/extracted/staff-wp-${i}.webp`),
@@ -1270,7 +1283,7 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
     });
     const rStaffCreate = runValidator('canCreateProduct', ['prod-staff-valid-max', staffValidProduct], staffCtx);
     assert.equal(rStaffCreate.ok, true, 'prod-staff-valid-max must pass canCreateProduct (Staff)');
-    assert.ok(rStaffCreate.n <= 700, `prod-staff-valid-max Staff AST ${rStaffCreate.n} must stay <= 700`);
+    assert.ok(rStaffCreate.n <= 650, `prod-staff-valid-max Staff AST ${rStaffCreate.n} must stay <= 650`);
 
     const rStaffUpd = runValidator(
       'canUpdateProduct',
@@ -1286,7 +1299,40 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
       staffCtx
     );
     assert.equal(rStaffUpd.ok, true, 'prod-staff-valid-max update must pass canUpdateProduct (Staff)');
-    assert.ok(rStaffUpd.n <= 660, `prod-staff-valid-max Staff update AST ${rStaffUpd.n} must stay <= 660`);
+    assert.ok(rStaffUpd.n <= 610, `prod-staff-valid-max Staff update AST ${rStaffUpd.n} must stay <= 610`);
+
+    // Verify numeric boundary conditions on combined 5-number regex (both 54-key and optional paths)
+    assert.equal(
+      runValidator('canCreateProduct', ['p-num-max', { ...maxValidProduct, id: 'p-num-max', coverageSqFt: 10000, price: 10000000, mrp: 10000000, discountPercent: 95, sourcePageNumber: 5000 }], adminCtx).ok,
+      true,
+      'Must accept exact numeric upper bounds on 54-field product'
+    );
+    assert.equal(
+      runValidator('canCreateProduct', ['p-num-min', { ...maxValidProduct, id: 'p-num-min', coverageSqFt: 0.0001, price: 0.5, mrp: 0, discountPercent: 0, sourcePageNumber: 0 }], adminCtx).ok,
+      true,
+      'Must accept exact numeric lower bounds on 54-field product'
+    );
+    for (const [label, override] of [
+      ['coverageSqFt == 0', { coverageSqFt: 0 }],
+      ['coverageSqFt < 0', { coverageSqFt: -1 }],
+      ['coverageSqFt > 10000', { coverageSqFt: 10000.1 }],
+      ['price == 0', { price: 0 }],
+      ['price < 0', { price: -100 }],
+      ['price > 10000000', { price: 10000001 }],
+      ['price string', { price: '2950' }],
+      ['mrp < 0', { mrp: -1 }],
+      ['mrp > 10000000', { mrp: 10000001 }],
+      ['discountPercent < 0', { discountPercent: -0.1 }],
+      ['discountPercent > 95', { discountPercent: 95.1 }],
+      ['sourcePageNumber < 0', { sourcePageNumber: -1 }],
+      ['sourcePageNumber > 5000', { sourcePageNumber: 5001 }],
+    ] as Array<[string, Record<string, unknown>]>) {
+      assert.equal(
+        runValidator('canCreateProduct', ['p-num-bad', { ...maxValidProduct, id: 'p-num-bad', ...override }], adminCtx).ok,
+        false,
+        `Must reject invalid numeric boundary: ${label}`
+      );
+    }
 
     // Complete 39-field max-arrays draft (Admin & Staff, create & update)
     const maxValidDraft = {
@@ -1517,8 +1563,8 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
     const configSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/firebase/config.ts'), 'utf8');
     assert.match(configSrc, /getStorage\(\s*app,\s*firebaseConfig\.storageBucket \? `gs:\/\/\$\{firebaseConfig\.storageBucket\}` : undefined\s*\)/);
 
-    // 2. storage.rules enforces private-drafts, admin-diagnostics, active-claim checks, public list blocking, and download-token blocking
-    assert.match(storageRulesContent, /function hasNoPublicDownloadToken\(\)[\s\S]*?firebaseStorageDownloadTokens/);
+    // 2. storage.rules enforces private-drafts, admin-diagnostics, active-claim checks, public list blocking, and strict empty custom metadata
+    assert.match(storageRulesContent, /function hasStrictEmptyCustomMetadata\(\)[\s\S]*?request\.resource\.metadata\.size\(\) == 0/);
     assert.match(storageRulesContent, /request\.auth\.token\.get\('active', true\) == true/);
     assert.match(storageRulesContent, /function isAllowedDiagnosticImage\(\)[\s\S]*?1024 \* 1024/);
     const storageRulesNoComments = storageRulesContent.replace(/\/\/[^\n]*/g, '');
@@ -1533,16 +1579,16 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
       );
     }
 
-    // Confidential unpublished product drafts strictly Admin/Staff read/write, Super Admin delete, no public download tokens
+    // Confidential unpublished product drafts strictly Admin/Staff read/write, Super Admin delete, strict empty custom metadata
     assert.match(
       storageRulesContent,
-      /match \/private-drafts\/\{draftId\}\/\{folder\}\/\{fileName\}[\s\S]*?allow get:[\s\S]*?isAdminOrStaff\(\);[\s\S]*?allow create, update:[\s\S]*?isAllowedImage\(\) &&[\s\S]*?hasNoPublicDownloadToken\(\);[\s\S]*?allow delete:[\s\S]*?isSuperAdmin\(\);/
+      /match \/private-drafts\/\{draftId\}\/\{folder\}\/\{fileName\}[\s\S]*?allow get:[\s\S]*?isAdminOrStaff\(\);[\s\S]*?allow create, update:[\s\S]*?isAllowedImage\(\) &&[\s\S]*?hasStrictEmptyCustomMetadata\(\);[\s\S]*?allow delete:[\s\S]*?isSuperAdmin\(\);/
     );
 
-    // Super Admin-only diagnostic path strictly scoped to own UID and <= 1 MB diagnostic image
+    // Super Admin-only diagnostic path strictly scoped to own UID, <= 1 MB diagnostic image, and strict empty custom metadata
     assert.match(
       storageRulesContent,
-      /match \/admin-diagnostics\/\{uid\}\/\{fileName\}[\s\S]*?isSuperAdmin\(\) &&[\s\S]*?request\.auth\.uid == uid;[\s\S]*?isAllowedDiagnosticImage\(\) &&[\s\S]*?hasNoPublicDownloadToken\(\);/
+      /match \/admin-diagnostics\/\{uid\}\/\{fileName\}[\s\S]*?isSuperAdmin\(\) &&[\s\S]*?request\.auth\.uid == uid;[\s\S]*?isAllowedDiagnosticImage\(\) &&[\s\S]*?hasStrictEmptyCustomMetadata\(\);/
     );
 
     // 3. Client upload pipeline NEVER mints persistent public download URLs for confidential files
@@ -1564,6 +1610,24 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
     assert.ok(pdfUploadFn, 'Expected uploadPrivateSupplierPdf helper');
     assert.match(pdfUploadFn[0], /uploadPrivateBlobToStorage/);
     assert.doesNotMatch(pdfUploadFn[0], /downloadUrl:/, 'uploadPrivateSupplierPdf must NOT return a persistent public downloadUrl');
+  });
+
+  it('Phase P6: enforces staff deactivation (active: false) and category-based authorization (assignedCategories) across Firestore rules, Storage rules, and server/firebaseAuthz.ts', () => {
+    // 1. Firestore rules strictly check staff active == true and assignedCategories membership
+    assert.match(rulesContent, /function isVerifiedStaff\(\)[\s\S]*?get\(staffPath\)\.data\.get\('active', false\) == true/);
+    assert.match(rulesContent, /function isStaffDataAssignedCategory\(staffData, categoryId\)[\s\S]*?staffData\.get\('active', false\) == true[\s\S]*?cats\.size\(\) == 0 \|\| categoryId in cats/);
+    assert.match(rulesContent, /function isStaffDataAssignedCategories\(staffData, catA, catB\)[\s\S]*?staffData\.get\('active', false\) == true[\s\S]*?cats\.size\(\) == 0 \|\| \(catA in cats && catB in cats\)/);
+
+    // 2. Storage rules deny deactivated staff via both custom claim (`active == true`) and Firestore mirror (`active == true`)
+    assert.match(storageRulesContent, /function isStaff\(\)[\s\S]*?request\.auth\.token\.get\('active', true\) == true[\s\S]*?data\.get\('active', false\) == true/);
+
+    // 3. Server-side Cloud Run authz (`server/firebaseAuthz.ts`) enforces live named-DB `active === true` and `assignedCategories` checks
+    const authzSrc = fs.readFileSync(path.resolve(process.cwd(), 'server/firebaseAuthz.ts'), 'utf8');
+    assert.match(authzSrc, /const isActive = staffDoc\.fields\?\.active\?\.booleanValue === true;/);
+    assert.match(authzSrc, /if \(isActive && \(!docUid \|\| docUid === user\.uid\)\)/);
+    assert.match(authzSrc, /assignedCategories: parseAssignedCategories\(staffDoc\)/);
+    assert.match(authzSrc, /export function isCategoryAuthorized\(/);
+    assert.match(authzSrc, /const requireLive = options\.requireLiveAuthCheck !== false;/);
   });
 });
 

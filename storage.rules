@@ -11,12 +11,31 @@ service firebase.storage {
     // Project: elevated-passkey-5gtt6
     // Bucket:  elevated-passkey-5gtt6.firebasestorage.app (US-EAST1)
     //
-    // Platform Note on Named Firestore Databases in Firebase Storage Rules:
-    // Firebase Cloud Storage Security Rules currently only support cross-service
-    // firestore.exists()/firestore.get() against the `(default)` Firestore database.
-    // Non-default named databases such as
-    // `ai-studio-walldecor99-a86e6a95-bc03-434c-862b-296e5dae93ce` cannot be
-    // addressed directly inside `service firebase.storage`.
+    // Platform Notes (Emulator & Production Behavior):
+    // 1. Named Firestore Databases:
+    //    Firebase Cloud Storage Security Rules currently only support cross-service
+    //    firestore.exists()/firestore.get() against the `(default)` Firestore database.
+    //    Non-default named databases such as
+    //    `ai-studio-walldecor99-a86e6a95-bc03-434c-862b-296e5dae93ce` cannot be
+    //    addressed directly inside `service firebase.storage`.
+    //
+    // 2. Reserved `firebaseStorageDownloadTokens` Metadata:
+    //    In both Firebase Production Storage (`firebasestorage.googleapis.com`) and
+    //    the Firebase Storage Emulator, `firebaseStorageDownloadTokens` is a reserved
+    //    platform metadata key that is stripped/handled outside `request.resource.metadata`
+    //    before Storage Rules execute, and Firebase automatically mints a download token
+    //    on direct client SDK uploads. Consequently, client-side Storage Rules CANNOT
+    //    cryptographically prevent persistent download-token URLs on client-uploaded
+    //    objects.
+    //    - Here, `hasStrictEmptyCustomMetadata()` strictly blocks ALL client-injected
+    //      custom metadata on confidential paths (`request.resource.metadata.size() == 0`).
+    //    - Client application code is audited to NEVER call `getDownloadURL()` on
+    //      confidential paths (`private-catalogues/**`, `private-drafts/**`, `users/**`,
+    //      `admin-diagnostics/**`).
+    //    - For zero-token server-enforced confidentiality, route private uploads/reads
+    //      through authenticated Cloud Run Express endpoints using Google Cloud Storage
+    //      IAM (no download tokens) + short-lived V4 Signed URLs or authenticated byte
+    //      streaming, and then lock confidential client prefixes to `allow read, write: if false;`.
     //
     // Authorization paths supported here (fail-closed):
     //  1. Verified bootstrap Super Admin email (`aravavin@gmail.com`)
@@ -77,11 +96,13 @@ service firebase.storage {
       return isSuperAdmin() || isStaff();
     }
 
-    // Prevents client-injected persistent public download URL tokens on confidential files.
-    function hasNoPublicDownloadToken() {
+    // Strictly rejects ANY client-supplied custom metadata on confidential objects.
+    // Note: Firebase strips reserved `firebaseStorageDownloadTokens` before rules execute;
+    // true zero-token isolation requires authenticated server-side GCS upload/streaming.
+    function hasStrictEmptyCustomMetadata() {
       return request.resource != null && (
         request.resource.metadata == null ||
-        !('firebaseStorageDownloadTokens' in request.resource.metadata)
+        request.resource.metadata.size() == 0
       );
     }
 
@@ -165,7 +186,7 @@ service firebase.storage {
         isValidFileName(fileName) &&
         isAdminOrStaff() &&
         isAllowedPdf() &&
-        hasNoPublicDownloadToken();
+        hasStrictEmptyCustomMetadata();
       allow delete: if isValidId(catalogueId) && isValidFileName(fileName) && isSuperAdmin();
     }
 
@@ -183,7 +204,7 @@ service firebase.storage {
         folder in ['original', 'thumbnails', 'textures', 'preview', 'lifestyle', 'closeup', 'installation'] &&
         isAdminOrStaff() &&
         isAllowedImage() &&
-        hasNoPublicDownloadToken();
+        hasStrictEmptyCustomMetadata();
       allow delete: if isValidId(draftId) && isValidFileName(fileName) && isSuperAdmin();
     }
 
@@ -203,7 +224,7 @@ service firebase.storage {
         request.auth.uid == userId &&
         folder in ['room-photos', 'projects', 'quotations'] &&
         (isAllowedImage() || (folder == 'quotations' && isAllowedPdf())) &&
-        hasNoPublicDownloadToken();
+        hasStrictEmptyCustomMetadata();
       allow delete: if isValidId(userId) &&
         isValidFileName(fileName) &&
         isSignedIn() &&
@@ -225,7 +246,7 @@ service firebase.storage {
         isSuperAdmin() &&
         request.auth.uid == uid &&
         isAllowedDiagnosticImage() &&
-        hasNoPublicDownloadToken();
+        hasStrictEmptyCustomMetadata();
       allow delete: if isValidId(uid) &&
         isValidFileName(fileName) &&
         isSuperAdmin() &&
