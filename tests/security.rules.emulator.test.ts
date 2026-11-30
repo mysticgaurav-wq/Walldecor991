@@ -24,7 +24,7 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { deleteObject, getBytes, ref, uploadBytes } from 'firebase/storage';
+import { deleteObject, getBytes, listAll, ref, uploadBytes } from 'firebase/storage';
 
 // =============================================================================
 // Strict Emulator Isolation Constants (NEVER connects to live production project)
@@ -1163,35 +1163,98 @@ describe('WALLDECOR99 Firebase Emulator Security Rules Integration Suite (Isolat
       .authenticatedContext('bootstrap-admin', { email: 'aravavin@gmail.com', email_verified: true })
       .storage();
 
-    const tinyWebp = new Uint8Array([0x52, 0x49, 0x46, 0x46]);
+    const deactivatedClaimStaffSt = testEnv
+      .authenticatedContext('staff-deactivated-claim', {
+        email: 'staff-revoked@walldecor99.com',
+        email_verified: true,
+        role: 'staff',
+        active: false,
+      })
+      .storage();
+    const secondAdminSt = testEnv
+      .authenticatedContext('second-admin', {
+        email: 'ops-admin@walldecor99.com',
+        email_verified: true,
+        role: 'super_admin',
+        active: true,
+      })
+      .storage();
 
-    // Guest reads public product image, denied private catalogue, uploads, and deletes
+    const tinyWebp = new Uint8Array([0x52, 0x49, 0x46, 0x46]);
+    const tinyPng = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+    // Guest reads known public product image (`get`), but is DENIED public bucket listing (`list`), private catalogue, private drafts, diagnostics, uploads, and deletes
     await assertSucceeds(getBytes(ref(guestSt, 'products/prod-pub-wp/original/main.webp')));
+    await assertFails(listAll(ref(guestSt, 'products/prod-pub-wp/original')));
     await assertFails(getBytes(ref(guestSt, 'private-catalogues/cat-1/wholesale.pdf')));
     await assertFails(uploadBytes(ref(guestSt, 'products/prod-pub-wp/original/hack.webp'), tinyWebp, { contentType: 'image/webp' }));
+    await assertFails(uploadBytes(ref(guestSt, 'private-drafts/draft-1/original/hack.webp'), tinyWebp, { contentType: 'image/webp' }));
+    await assertFails(uploadBytes(ref(guestSt, 'admin-diagnostics/bootstrap-admin/diag.png'), tinyPng, { contentType: 'image/png' }));
     await assertFails(deleteObject(ref(guestSt, 'products/prod-pub-wp/original/main.webp')));
 
-    // Customer denied private catalogues & uploads
+    // Customer denied bucket listing, private catalogues, private drafts, diagnostics & uploads
+    await assertFails(listAll(ref(custSt, 'products/prod-pub-wp/original')));
     await assertFails(getBytes(ref(custSt, 'private-catalogues/cat-1/wholesale.pdf')));
     await assertFails(uploadBytes(ref(custSt, 'products/prod-pub-wp/original/hack.webp'), tinyWebp, { contentType: 'image/webp' }));
+    await assertFails(uploadBytes(ref(custSt, 'private-drafts/draft-1/original/hack.webp'), tinyWebp, { contentType: 'image/webp' }));
+    await assertFails(uploadBytes(ref(custSt, 'admin-diagnostics/cust-1/diag.png'), tinyPng, { contentType: 'image/png' }));
 
-    // Inactive staff (no claim, not active) denied private catalogues & uploads
+    // Customer can upload & read own room photo privately, but CANNOT inject public download token metadata
+    await assertSucceeds(
+      uploadBytes(ref(custSt, 'users/cust-1/room-photos/living.webp'), tinyWebp, { contentType: 'image/webp' })
+    );
+    await assertSucceeds(getBytes(ref(custSt, 'users/cust-1/room-photos/living.webp')));
+    await assertFails(
+      uploadBytes(ref(custSt, 'users/cust-1/room-photos/leaked.webp'), tinyWebp, {
+        contentType: 'image/webp',
+        customMetadata: { firebaseStorageDownloadTokens: 'forged-token' },
+      })
+    );
+    await assertSucceeds(deleteObject(ref(custSt, 'users/cust-1/room-photos/living.webp')));
+
+    // Inactive staff (no claim, not active) and deactivated-claim staff (`active: false`) denied everywhere
     await assertFails(getBytes(ref(inactiveStaffSt, 'private-catalogues/cat-1/wholesale.pdf')));
     await assertFails(uploadBytes(ref(inactiveStaffSt, 'products/prod-pub-wp/original/old.webp'), tinyWebp, { contentType: 'image/webp' }));
+    await assertFails(getBytes(ref(deactivatedClaimStaffSt, 'private-catalogues/cat-1/wholesale.pdf')));
+    await assertFails(uploadBytes(ref(deactivatedClaimStaffSt, 'private-drafts/draft-1/original/old.webp'), tinyWebp, { contentType: 'image/webp' }));
 
-    // Signed-claim Staff can upload allowed image & read private PDF, but CANNOT delete
+    // Signed-claim Active Staff can upload allowed product/draft image & read private PDF/draft, but CANNOT delete, CANNOT inject public token metadata, and CANNOT run admin-diagnostics
     await assertSucceeds(uploadBytes(ref(claimStaffSt, 'products/prod-pub-wp/original/staff-swatch.webp'), tinyWebp, { contentType: 'image/webp' }));
+    await assertSucceeds(uploadBytes(ref(claimStaffSt, 'private-drafts/draft-1/original/unpub-swatch.webp'), tinyWebp, { contentType: 'image/webp' }));
+    await assertSucceeds(getBytes(ref(claimStaffSt, 'private-drafts/draft-1/original/unpub-swatch.webp')));
     await assertSucceeds(getBytes(ref(claimStaffSt, 'private-catalogues/cat-1/wholesale.pdf')));
+    await assertFails(getBytes(ref(guestSt, 'private-drafts/draft-1/original/unpub-swatch.webp')));
+    await assertFails(getBytes(ref(custSt, 'private-drafts/draft-1/original/unpub-swatch.webp')));
     await assertFails(deleteObject(ref(claimStaffSt, 'products/prod-pub-wp/original/staff-swatch.webp')));
+    await assertFails(deleteObject(ref(claimStaffSt, 'private-drafts/draft-1/original/unpub-swatch.webp')));
+    await assertFails(
+      uploadBytes(ref(claimStaffSt, 'private-drafts/draft-1/original/token-leak.webp'), tinyWebp, {
+        contentType: 'image/webp',
+        customMetadata: { firebaseStorageDownloadTokens: 'bad-public-token' },
+      })
+    );
+    await assertFails(uploadBytes(ref(claimStaffSt, 'admin-diagnostics/staff-claim/diag.png'), tinyPng, { contentType: 'image/png' }));
 
-    // Bootstrap Super Admin can upload valid image, read private PDF, and delete
+    // Bootstrap Super Admin can upload valid image, read/delete private PDF & draft, and run own admin-diagnostics
     await assertSucceeds(uploadBytes(ref(adminSt, 'products/prod-pub-wp/original/new-swatch.webp'), tinyWebp, { contentType: 'image/webp' }));
     await assertSucceeds(getBytes(ref(adminSt, 'private-catalogues/cat-1/wholesale.pdf')));
     await assertSucceeds(deleteObject(ref(adminSt, 'products/prod-pub-wp/original/new-swatch.webp')));
+    await assertSucceeds(deleteObject(ref(adminSt, 'private-drafts/draft-1/original/unpub-swatch.webp')));
 
-    // Invalid content type and invalid folder rejected even for Super Admin
+    // Super Admin diagnostic path: own UID allowed (upload -> read -> delete); cross-UID and non-image/SVG rejected
+    await assertSucceeds(uploadBytes(ref(adminSt, 'admin-diagnostics/bootstrap-admin/diag-1.png'), tinyPng, { contentType: 'image/png' }));
+    await assertSucceeds(getBytes(ref(adminSt, 'admin-diagnostics/bootstrap-admin/diag-1.png')));
+    await assertFails(getBytes(ref(secondAdminSt, 'admin-diagnostics/bootstrap-admin/diag-1.png')));
+    await assertFails(deleteObject(ref(secondAdminSt, 'admin-diagnostics/bootstrap-admin/diag-1.png')));
+    await assertSucceeds(deleteObject(ref(adminSt, 'admin-diagnostics/bootstrap-admin/diag-1.png')));
+    await assertFails(uploadBytes(ref(adminSt, 'admin-diagnostics/bootstrap-admin/bad.svg'), tinyPng, { contentType: 'image/svg+xml' }));
+
+    // Invalid content type (HTML, SVG) and invalid folder rejected even for Super Admin
     await assertFails(
       uploadBytes(ref(adminSt, 'products/prod-pub-wp/original/evil.html'), tinyWebp, { contentType: 'text/html' })
+    );
+    await assertFails(
+      uploadBytes(ref(adminSt, 'products/prod-pub-wp/original/xss.svg'), tinyWebp, { contentType: 'image/svg+xml' })
     );
     await assertFails(
       uploadBytes(ref(adminSt, 'products/prod-pub-wp/disallowed-folder/img.webp'), tinyWebp, { contentType: 'image/webp' })

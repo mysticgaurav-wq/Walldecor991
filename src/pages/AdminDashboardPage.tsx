@@ -44,7 +44,9 @@ import { ASSETS } from '../data/assets';
 import { FIREBASE_META } from '../firebase/config';
 import { extractFriendlyErrorMessage } from '../firebase/errorHandler';
 import {
+  AdminStorageDiagnosticResult,
   classifyStorageError,
+  runAdminStorageDiagnostic,
   uploadProductImagePair,
 } from '../firebase/storageService';
 import {
@@ -228,6 +230,8 @@ export function AdminDashboardPage() {
   const [uploadTargetSku, setUploadTargetSku] = useState(products[0]?.id || 'prod-101');
   const [uploadPct, setUploadPct] = useState<number | null>(null);
   const [storageFeedback, setStorageFeedback] = useState('');
+  const [storageDiagRunning, setStorageDiagRunning] = useState(false);
+  const [storageDiagResult, setStorageDiagResult] = useState<AdminStorageDiagnosticResult | null>(null);
   const [uploadedAssets, setUploadedAssets] = useState<{ main: string; thumb: string; name: string }[]>([]);
   const [bulkCsvText, setBulkCsvText] = useState(
     'WD-WP-910,Toscana Linen Gold Wallpaper,wallpaper,Textured Linen,Atelier Milano,Heritage Botanicals 2026,Non-Woven Vinyl,3400,per roll,57\nWD-PN-911,Milano Teak Deep Flute Panel,wall-panels,WPC Fluted Louvers,Nordik Timber,Architectural Flutes,WPC Composite,1350,per panel,5'
@@ -402,6 +406,22 @@ export function AdminDashboardPage() {
       setUploadPct(null);
       const info = classifyStorageError(err);
       setStorageFeedback(info.message);
+    }
+  };
+
+  const handleRunStorageDiagnostic = async () => {
+    if (!isSuperAdmin || !authUser?.uid || storageDiagRunning) return;
+    setStorageDiagRunning(true);
+    try {
+      const result = await runAdminStorageDiagnostic(authUser.uid);
+      setStorageDiagResult(result);
+      showToast(
+        result.overallOk
+          ? `Firebase Storage diagnostic passed (${result.totalLatencyMs} ms)`
+          : 'Firebase Storage diagnostic detected an access or configuration issue'
+      );
+    } finally {
+      setStorageDiagRunning(false);
     }
   };
 
@@ -1901,26 +1921,135 @@ export function AdminDashboardPage() {
                 )}
               </div>
 
+              <div className="bg-white rounded-3xl p-6 border border-[#E8E2D8] space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-base font-semibold text-[#292929] inline-flex items-center gap-2">
+                      <ShieldCheck className="w-4 h-4 text-[#8C6D3F]" />
+                      Firebase Cloud Storage Security &amp; Connectivity Diagnostic (Super Admin Only)
+                    </h2>
+                    <p className="text-xs text-[#292929]/70 mt-1 leading-relaxed max-w-2xl">
+                      Uploads a tiny 67-byte non-confidential 1×1 PNG privately to{' '}
+                      <code className="bg-[#FAF8F2] px-1 rounded">admin-diagnostics/{'{uid}'}/</code>{' '}
+                      (no persistent public download URL is generated), verifies authenticated SDK byte read
+                      integrity, and immediately deletes the test file.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={storageDiagRunning || !authUser?.uid}
+                    onClick={() => void handleRunStorageDiagnostic()}
+                    className="h-11 px-5 rounded-xl bg-[#292929] hover:bg-[#3D3D3D] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60 shrink-0"
+                  >
+                    {storageDiagRunning ? (
+                      <Loader2 className="w-4 h-4 animate-spin text-[#C5A574]" />
+                    ) : (
+                      <Upload className="w-4 h-4 text-[#C5A574]" />
+                    )}
+                    {storageDiagRunning ? 'Running Diagnostic...' : 'Run Upload / Read / Delete Test'}
+                  </button>
+                </div>
+
+                {storageDiagResult && (
+                  <div
+                    className={`rounded-2xl p-4 border space-y-3 text-xs ${
+                      storageDiagResult.overallOk
+                        ? 'bg-emerald-50/60 border-emerald-200'
+                        : 'bg-amber-50/70 border-amber-200'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span
+                        className={`font-semibold inline-flex items-center gap-1.5 ${
+                          storageDiagResult.overallOk ? 'text-emerald-900' : 'text-amber-900'
+                        }`}
+                      >
+                        {storageDiagResult.overallOk ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-700" />
+                        ) : (
+                          <ShieldAlert className="w-4 h-4 text-amber-700" />
+                        )}
+                        {storageDiagResult.overallOk
+                          ? 'Storage Verified: Upload, Authenticated Read & Cleanup Delete Passed'
+                          : 'Storage Action Required'}
+                      </span>
+                      <span className="text-[11px] text-[#292929]/65 tabular-nums">
+                        {storageDiagResult.bucket} ({storageDiagResult.region}) · {storageDiagResult.totalLatencyMs} ms
+                      </span>
+                    </div>
+
+                    <p className="text-[11px] text-[#292929]/75 font-mono break-all">
+                      Path: {storageDiagResult.testedPath}
+                    </p>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                      {(
+                        [
+                          ['1. Private Upload (PNG)', storageDiagResult.steps.upload],
+                          ['2. Authenticated Read', storageDiagResult.steps.read],
+                          ['3. Cleanup Delete', storageDiagResult.steps.delete],
+                        ] as const
+                      ).map(([label, step]) => (
+                        <div
+                          key={label}
+                          className="rounded-xl bg-white/90 border border-[#E8E2D8] p-3 space-y-1"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-[#292929]">{label}</span>
+                            <span
+                              className={`text-[10px] font-semibold uppercase tracking-wide ${
+                                step.status === 'pass'
+                                  ? 'text-emerald-700'
+                                  : step.status === 'fail'
+                                    ? 'text-red-700'
+                                    : 'text-[#292929]/45'
+                              }`}
+                            >
+                              {step.status} {step.latencyMs > 0 ? `(${step.latencyMs}ms)` : ''}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#292929]/70 leading-relaxed">{step.message}</p>
+                        </div>
+                      ))}
+                    </div>
+
+                    <p className="text-[11px] text-[#292929]/80 leading-relaxed border-t border-[#E8E2D8]/80 pt-2.5">
+                      <strong>Guidance:</strong> {storageDiagResult.guidance}
+                    </p>
+                  </div>
+                )}
+              </div>
+
               <div className="bg-white rounded-3xl p-6 border border-[#E8E2D8] space-y-3 text-xs text-[#292929]/75">
                 <h2 className="font-display text-base font-semibold text-[#292929]">
-                  Connected Firebase Architecture &amp; Billing Guardrails
+                  Connected Firebase Architecture &amp; Security Guardrails
                 </h2>
                 <p>
                   <strong>Project ID:</strong> <code>{FIREBASE_META.projectId}</code> ·{' '}
-                  <strong>Database ID:</strong> <code>{FIREBASE_META.firestoreDatabaseId}</code>
+                  <strong>Named Firestore DB:</strong> <code>{FIREBASE_META.firestoreDatabaseId}</code>
                 </p>
                 <p>
-                  <strong>Storage Bucket:</strong> <code>{FIREBASE_META.storageBucket}</code> (requires
-                  Blaze plan &amp; <code className="bg-[#FAF8F2] px-1 rounded">firebase deploy --only storage</code> before live uploads).
+                  <strong>Cloud Storage Bucket:</strong> <code>{FIREBASE_META.storageBucket}</code> ({FIREBASE_META.storageRegion}) ·{' '}
+                  <code>{FIREBASE_META.storageBucketUrl}</code>
+                </p>
+                <p>
+                  <strong>Confidential Asset Isolation:</strong> Original supplier PDFs (
+                  <code className="bg-[#FAF8F2] px-1 rounded">private-catalogues/</code>) and unpublished
+                  product draft images (<code className="bg-[#FAF8F2] px-1 rounded">private-drafts/</code>)
+                  are stored privately with <strong>no persistent public download URLs</strong> and read
+                  strictly through authenticated SDK calls. Draft images are promoted to{' '}
+                  <code className="bg-[#FAF8F2] px-1 rounded">products/</code> only when explicitly published.
+                </p>
+                <p>
+                  <strong>Named Database Storage Auth Note:</strong> Firebase Storage Rules can only query
+                  the <code>(default)</code> Firestore database directly. Additional Admins/Staff beyond the
+                  verified bootstrap Super Admin require server-minted Firebase Auth custom claims (
+                  <code>role</code> + <code>active</code>) or a <code>(default)</code> Firestore role mirror.
                 </p>
                 <p>
                   <strong>Cost Optimization Active:</strong> 24-SKU cursor pagination (<code>startAfter</code>),
-                  IndexedDB multi-tab offline cache, debounced search queries, client-side WebP
-                  compression + 420px thumbnails, and zero unauthenticated snapshot listeners.
-                </p>
-                <p>
-                  <strong>Monitoring Recommendation:</strong> Set a monthly Cloud Billing budget
-                  alert in Firebase Console → Usage and Billing → Details &amp; Settings.
+                  debounced search queries, client-side WebP compression + 420px thumbnails, and zero
+                  unauthenticated snapshot listeners.
                 </p>
               </div>
             </div>

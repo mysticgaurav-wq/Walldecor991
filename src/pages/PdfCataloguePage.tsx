@@ -1,6 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {
   AlertCircle,
   ArrowRight,
@@ -43,11 +42,21 @@ import {
   findMatchingExistingProduct,
   mapGeminiItemToProductInput,
   normalizeToStoreCategoryId,
-  parsePageRangeInput,
   validateMappedProductForFirestore,
 } from '../services/pdfCatalogueMapper';
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+import {
+  MAX_LOCAL_PDF_BYTES,
+  parseFlexiblePageSelection,
+} from '../utils/pdfProcessingEngine';
+import {
+  classifyPdfError,
+  destroyPdfDocumentSafe,
+  extractPdfPageTextSafe,
+  getBrowserPdfRenderProfile,
+  openPdfDocumentSafely,
+  releaseCanvasMemory,
+  renderPdfPageToCanvasSafe,
+} from '../utils/pdfWorkerSetup';
 
 interface ParsedPdfProductRow {
   localId: string;
@@ -66,40 +75,29 @@ interface ParsedPdfProductRow {
 async function renderPdfPageToCanvas(
   pdfDoc: pdfjsLib.PDFDocumentProxy,
   pageNumber: number,
-  maxDimension = 1500
+  maxDimension?: number,
+  signal?: AbortSignal
 ): Promise<{ canvas: HTMLCanvasElement; dataUrl: string; pageText: string }> {
-  const page = await pdfDoc.getPage(pageNumber);
-  const baseViewport = page.getViewport({ scale: 1 });
-  const scale = Math.min(2.2, Math.max(1.15, maxDimension / Math.max(baseViewport.width, baseViewport.height)));
-  const viewport = page.getViewport({ scale });
-
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(viewport.width);
-  canvas.height = Math.round(viewport.height);
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Browser canvas context unavailable for PDF rendering.');
-
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+  const profile = getBrowserPdfRenderProfile();
+  const rendered = await renderPdfPageToCanvasSafe(pdfDoc, pageNumber, {
+    scale: 1.6,
+    maxDimension: maxDimension ?? profile.geminiMaxDimension,
+    maxPixels: profile.maxPreviewCanvasPixels,
+    signal,
+    timeoutMs: 25_000,
+  });
 
   let pageText = '';
   try {
-    const textContent = await page.getTextContent();
-    pageText = textContent.items
-      .map((entry) => ('str' in entry ? entry.str : ''))
-      .filter(Boolean)
-      .join(' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 4000);
+    const textInfo = await extractPdfPageTextSafe(pdfDoc, pageNumber, { signal, timeoutMs: 10_000 });
+    pageText = textInfo.text.slice(0, 4000);
   } catch {
     pageText = '';
   }
 
   return {
-    canvas,
-    dataUrl: canvas.toDataURL('image/jpeg', 0.88),
+    canvas: rendered.canvas,
+    dataUrl: rendered.canvas.toDataURL('image/jpeg', profile.geminiJpegQuality),
     pageText,
   };
 }
@@ -148,7 +146,7 @@ export function PdfCataloguePage() {
   const [defaultCategoryId, setDefaultCategoryId] = useState<string>('wallpaper');
   const [defaultBrand, setDefaultBrand] = useState<string>('');
   const [defaultCollection, setDefaultCollection] = useState<string>('');
-  const [defaultPrice, setDefaultPrice] = useState<string>('2850');
+  const [defaultPrice, setDefaultPrice] = useState<string>('');
   const [pageRangeInput, setPageRangeInput] = useState<string>('1-3');
   const [rightsConfirmed, setRightsConfirmed] = useState<boolean>(true);
 
@@ -179,8 +177,10 @@ export function PdfCataloguePage() {
       setParserError('Please select a valid PDF (.pdf) catalogue file.');
       return;
     }
-    if (file.size > 60 * 1024 * 1024) {
-      setParserError('PDF file exceeds the 60 MB browser parsing limit.');
+    if (file.size > MAX_LOCAL_PDF_BYTES) {
+      setParserError(
+        `PDF file exceeds the ${Math.round(MAX_LOCAL_PDF_BYTES / (1024 * 1024))} MB browser parsing limit.`
+      );
       return;
     }
 
@@ -189,7 +189,12 @@ export function PdfCataloguePage() {
 
     try {
       const arrayBuffer = await file.arrayBuffer();
-      const loadedPdf = await pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) }).promise;
+      const loadedPdf = await openPdfDocumentSafely(new Uint8Array(arrayBuffer), {
+        timeoutMs: 25_000,
+      });
+      if (pdfDoc) {
+        destroyPdfDocumentSafe(pdfDoc);
+      }
       setPdfFile(file);
       setPdfDoc(loadedPdf);
       setPdfPageCount(loadedPdf.numPages);
@@ -201,24 +206,24 @@ export function PdfCataloguePage() {
       setCatalogueTitle(cleanTitle || 'Uploaded PDF Catalogue');
       setPageRangeInput(loadedPdf.numPages > 3 ? '1-3' : `1-${loadedPdf.numPages}`);
 
-      // Render cover thumbnail (page 1) for instant visual feedback & optional catalogue cover upload
+      // Render cover thumbnail (page 1) immediately & release offscreen canvas memory
       const firstPage = await renderPdfPageToCanvas(loadedPdf, 1, 720);
-      setPdfCoverPreview(firstPage.dataUrl);
-      const coverBlob = await new Promise<Blob | null>((resolve) =>
-        firstPage.canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.85)
-      );
-      setPdfCoverBlob(coverBlob);
+      try {
+        setPdfCoverPreview(firstPage.dataUrl);
+        const coverBlob = await new Promise<Blob | null>((resolve) =>
+          firstPage.canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.85)
+        );
+        setPdfCoverBlob(coverBlob);
+      } finally {
+        releaseCanvasMemory(firstPage.canvas);
+      }
     } catch (err) {
       setPdfFile(null);
       setPdfDoc(null);
       setPdfPageCount(0);
       setPdfCoverPreview('');
       setPdfCoverBlob(null);
-      setParserError(
-        err instanceof Error
-          ? `Could not read PDF file: ${err.message}`
-          : 'Could not read the selected PDF file.'
-      );
+      setParserError(`Could not read PDF file: ${classifyPdfError(err)}`);
     } finally {
       setLoadingPdfFile(false);
     }
@@ -248,7 +253,12 @@ export function PdfCataloguePage() {
       return;
     }
 
-    const pagesToParse = parsePageRangeInput(pageRangeInput, pdfPageCount, 15);
+    const parsedRange = parseFlexiblePageSelection(pageRangeInput, pdfPageCount);
+    const pagesToParse = parsedRange.pages;
+    if (pagesToParse.length === 0) {
+      setParserError('Enter a valid page number, range (e.g. 1-20, 31-50), or "all".');
+      return;
+    }
     setParsingPdf(true);
     setParserError('');
     setParserSuccessSummary('');
@@ -278,8 +288,10 @@ export function PdfCataloguePage() {
         );
         setParserProgressPct(Math.round(((idx + 0.25) / pagesToParse.length) * 92));
 
+        let renderedCanvas: HTMLCanvasElement | null = null;
         try {
-          const rendered = await renderPdfPageToCanvas(pdfDoc, pageNum, 1500);
+          const rendered = await renderPdfPageToCanvas(pdfDoc, pageNum);
+          renderedCanvas = rendered.canvas;
           const parsed = await parsePdfPageViaServer({
             pageNumber: pageNum,
             imageDataUrl: rendered.dataUrl,
@@ -353,6 +365,9 @@ export function PdfCataloguePage() {
           if (msg.includes('401') || msg.includes('403') || msg.includes('API key') || msg.includes('Sign in')) {
             throw pageErr;
           }
+        } finally {
+          releaseCanvasMemory(renderedCanvas);
+          renderedCanvas = null;
         }
       }
 
@@ -853,7 +868,7 @@ export function PdfCataloguePage() {
                       {pdfFile ? 'Change PDF Catalogue File' : 'Choose PDF Catalogue File'}
                     </p>
                     <p className="text-xs text-[#292929]/60">
-                      Drag and drop a PDF here, or click to browse (max 60 MB)
+                      Drag and drop a PDF here, or click to browse (max 150 MB · up to 500 pages)
                     </p>
                   </div>
                 </label>
@@ -974,7 +989,7 @@ export function PdfCataloguePage() {
                     min={1}
                     value={defaultPrice}
                     onChange={(e) => setDefaultPrice(e.target.value)}
-                    placeholder="2850"
+                    placeholder="Optional (leave blank if unprinted)"
                     className="w-full h-10 px-3 rounded-xl border border-[#E8E2D8] bg-[#FAF8F2] text-xs text-[#292929] tabular-nums focus:outline-none focus:border-[#8C6D3F]"
                   />
                 </div>
@@ -983,14 +998,14 @@ export function PdfCataloguePage() {
                     htmlFor="pdf-page-range"
                     className="block text-[11px] font-semibold text-[#292929]/75"
                   >
-                    Pages to Parse (e.g. 1-3, 5, or all — max 15/run)
+                    Pages to Parse (e.g. 1-20, 31-120, 5, or all)
                   </label>
                   <input
                     id="pdf-page-range"
                     type="text"
                     value={pageRangeInput}
                     onChange={(e) => setPageRangeInput(e.target.value)}
-                    placeholder="1-3"
+                    placeholder="1-10 or all"
                     className="w-full h-10 px-3 rounded-xl border border-[#E8E2D8] bg-[#FAF8F2] text-xs text-[#292929] tabular-nums focus:outline-none focus:border-[#8C6D3F]"
                   />
                 </div>

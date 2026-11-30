@@ -1,12 +1,16 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    // Default-deny global safety net
+    // Pillar 0: Default-deny global safety net
     match /{allPaths=**} {
       allow read, write: if false;
     }
 
     // -------------------------------------------------------------------------
+    // WALLDECOR99 Cloud Storage Security Architecture
+    // Project: elevated-passkey-5gtt6
+    // Bucket:  elevated-passkey-5gtt6.firebasestorage.app (US-EAST1)
+    //
     // Platform Note on Named Firestore Databases in Firebase Storage Rules:
     // Firebase Cloud Storage Security Rules currently only support cross-service
     // firestore.exists()/firestore.get() against the `(default)` Firestore database.
@@ -14,10 +18,11 @@ service firebase.storage {
     // `ai-studio-walldecor99-a86e6a95-bc03-434c-862b-296e5dae93ce` cannot be
     // addressed directly inside `service firebase.storage`.
     //
-    // Authorization paths supported here:
-    //  1. Verified bootstrap Super Admin email (aravavin@gmail.com)
-    //  2. Server-minted Firebase Auth custom claims (`role == 'super_admin' | 'staff'`,
-    //     cryptographically signed by Firebase Auth and never client-modifiable)
+    // Authorization paths supported here (fail-closed):
+    //  1. Verified bootstrap Super Admin email (`aravavin@gmail.com`)
+    //  2. Server-minted Firebase Auth custom claims (`role == 'super_admin' | 'staff'`
+    //     AND `active != false`, cryptographically signed by Firebase Auth and
+    //     never client-modifiable)
     //  3. Optional `(default)` Firestore mirror of `/admins/{uid}` and active `/staff/{uid}`
     // -------------------------------------------------------------------------
 
@@ -47,14 +52,20 @@ service firebase.storage {
     function isSuperAdmin() {
       return isVerified() && (
         request.auth.token.get('email', '') == 'aravavin@gmail.com' ||
-        request.auth.token.get('role', '') == 'super_admin' ||
+        (
+          request.auth.token.get('role', '') == 'super_admin' &&
+          request.auth.token.get('active', true) == true
+        ) ||
         firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid))
       );
     }
 
     function isStaff() {
       return isVerified() && (
-        request.auth.token.get('role', '') == 'staff' ||
+        (
+          request.auth.token.get('role', '') == 'staff' &&
+          request.auth.token.get('active', true) == true
+        ) ||
         (
           firestore.exists(/databases/(default)/documents/staff/$(request.auth.uid)) &&
           firestore.get(/databases/(default)/documents/staff/$(request.auth.uid)).data.get('active', false) == true
@@ -62,12 +73,34 @@ service firebase.storage {
       );
     }
 
+    function isAdminOrStaff() {
+      return isSuperAdmin() || isStaff();
+    }
+
+    // Prevents client-injected persistent public download URL tokens on confidential files.
+    function hasNoPublicDownloadToken() {
+      return request.resource != null && (
+        request.resource.metadata == null ||
+        !('firebaseStorageDownloadTokens' in request.resource.metadata)
+      );
+    }
+
+    // Strict raster image allowlist (explicitly excludes image/svg+xml to prevent stored XSS)
     function isAllowedImage() {
       return request.resource != null &&
         request.resource.contentType != null &&
         request.resource.contentType.matches('image/(jpeg|jpg|png|webp|avif)') &&
         request.resource.size > 0 &&
         request.resource.size <= 10 * 1024 * 1024;
+    }
+
+    // Tighter 1 MB raster image cap for Super Admin Storage health diagnostic probes
+    function isAllowedDiagnosticImage() {
+      return request.resource != null &&
+        request.resource.contentType != null &&
+        request.resource.contentType.matches('image/(png|webp|jpeg|jpg)') &&
+        request.resource.size > 0 &&
+        request.resource.size <= 1024 * 1024;
     }
 
     function isAllowedPdf() {
@@ -77,14 +110,16 @@ service firebase.storage {
         request.resource.size <= 25 * 1024 * 1024;
     }
 
-    // Publicly readable product assets (originals, thumbnails, preview, lifestyle, seamless textures, closeup, installation)
+    // Published product assets (originals, thumbnails, preview, lifestyle, seamless textures, closeup, installation)
+    // Public `get` for known published asset URLs; `list` restricted to Super Admin to block bucket enumeration.
     match /products/{productId}/{folder}/{fileName} {
-      allow read: if isValidId(productId) &&
+      allow get: if isValidId(productId) &&
         isValidFileName(fileName) &&
         folder in ['original', 'thumbnails', 'textures', 'preview', 'lifestyle', 'closeup', 'installation'];
+      allow list: if isSuperAdmin();
       allow create, update: if isValidId(productId) &&
         isValidFileName(fileName) &&
-        (isSuperAdmin() || isStaff()) &&
+        isAdminOrStaff() &&
         folder in ['original', 'thumbnails', 'textures', 'preview', 'lifestyle', 'closeup', 'installation'] &&
         isAllowedImage();
       allow delete: if isValidId(productId) &&
@@ -92,49 +127,109 @@ service firebase.storage {
         isSuperAdmin();
     }
 
-    // Category, Brand, Banner images — public read, Super Admin write/delete
+    // Category, Brand, Banner images — public get only (no anonymous listing), Super Admin write/delete
     match /categories/{fileName} {
-      allow read: if isValidFileName(fileName);
+      allow get: if isValidFileName(fileName);
+      allow list: if isSuperAdmin();
       allow create, update: if isValidFileName(fileName) && isSuperAdmin() && isAllowedImage();
       allow delete: if isValidFileName(fileName) && isSuperAdmin();
     }
 
     match /brands/{fileName} {
-      allow read: if isValidFileName(fileName);
+      allow get: if isValidFileName(fileName);
+      allow list: if isSuperAdmin();
       allow create, update: if isValidFileName(fileName) && isSuperAdmin() && isAllowedImage();
       allow delete: if isValidFileName(fileName) && isSuperAdmin();
     }
 
     match /banners/{fileName} {
-      allow read: if isValidFileName(fileName);
+      allow get: if isValidFileName(fileName);
+      allow list: if isSuperAdmin();
       allow create, update: if isValidFileName(fileName) && isSuperAdmin() && isAllowedImage();
       allow delete: if isValidFileName(fileName) && isSuperAdmin();
     }
 
     // Public Digital PDF catalogues (ONLY for catalogues explicitly marked public with confirmed rights)
     match /catalogues/{fileName} {
-      allow read: if isValidFileName(fileName);
+      allow get: if isValidFileName(fileName);
+      allow list: if isSuperAdmin();
       allow create, update: if isValidFileName(fileName) && isSuperAdmin() && (isAllowedPdf() || isAllowedImage());
       allow delete: if isValidFileName(fileName) && isSuperAdmin();
     }
 
     // Strictly Private Supplier Source PDFs — NEVER publicly readable (Admin/Staff ONLY)
+    // Client code MUST NOT call getDownloadURL() on this path; read strictly via authenticated SDK getBytes().
     match /private-catalogues/{catalogueId}/{fileName} {
       allow read: if isValidId(catalogueId) && isValidFileName(fileName) && (isSuperAdmin() || isStaff());
-      allow create, update: if isValidId(catalogueId) && isValidFileName(fileName) && (isSuperAdmin() || isStaff()) && isAllowedPdf();
+      allow create, update: if isValidId(catalogueId) &&
+        isValidFileName(fileName) &&
+        isAdminOrStaff() &&
+        isAllowedPdf() &&
+        hasNoPublicDownloadToken();
       allow delete: if isValidId(catalogueId) && isValidFileName(fileName) && isSuperAdmin();
     }
 
+    // Strictly Private Unpublished Product Draft Images — NEVER publicly readable (Admin/Staff ONLY)
+    // Client code MUST NOT call getDownloadURL() on this path; read via authenticated SDK getBytes()
+    // and promote to `/products/{productId}/...` only upon explicit publish with confirmed rights.
+    match /private-drafts/{draftId}/{folder}/{fileName} {
+      allow get: if isValidId(draftId) &&
+        isValidFileName(fileName) &&
+        folder in ['original', 'thumbnails', 'textures', 'preview', 'lifestyle', 'closeup', 'installation'] &&
+        isAdminOrStaff();
+      allow list: if isValidId(draftId) && isAdminOrStaff();
+      allow create, update: if isValidId(draftId) &&
+        isValidFileName(fileName) &&
+        folder in ['original', 'thumbnails', 'textures', 'preview', 'lifestyle', 'closeup', 'installation'] &&
+        isAdminOrStaff() &&
+        isAllowedImage() &&
+        hasNoPublicDownloadToken();
+      allow delete: if isValidId(draftId) && isValidFileName(fileName) && isSuperAdmin();
+    }
+
     // Private customer room photos, projects, and quotation files — strict owner or Super Admin
+    // Client code MUST NOT mint persistent public download URLs for confidential customer files.
     match /users/{userId}/{folder}/{fileName} {
-      allow read: if isValidId(userId) && isValidFileName(fileName) && isSignedIn() && (request.auth.uid == userId || isSuperAdmin());
+      allow get: if isValidId(userId) &&
+        isValidFileName(fileName) &&
+        isSignedIn() &&
+        (request.auth.uid == userId || isSuperAdmin());
+      allow list: if isValidId(userId) &&
+        isSignedIn() &&
+        (request.auth.uid == userId || isSuperAdmin());
       allow create, update: if isValidId(userId) &&
         isValidFileName(fileName) &&
         isVerified() &&
         request.auth.uid == userId &&
         folder in ['room-photos', 'projects', 'quotations'] &&
-        (isAllowedImage() || (folder == 'quotations' && isAllowedPdf()));
-      allow delete: if isValidId(userId) && isValidFileName(fileName) && isSignedIn() && (request.auth.uid == userId || isSuperAdmin());
+        (isAllowedImage() || (folder == 'quotations' && isAllowedPdf())) &&
+        hasNoPublicDownloadToken();
+      allow delete: if isValidId(userId) &&
+        isValidFileName(fileName) &&
+        isSignedIn() &&
+        (request.auth.uid == userId || isSuperAdmin());
+    }
+
+    // Super Admin Storage Connectivity Diagnostic Probes (non-confidential tiny test PNG only, <= 1 MB)
+    // Strictly scoped to the verified Super Admin's own UID folder and immediately deleted after test.
+    match /admin-diagnostics/{uid}/{fileName} {
+      allow get: if isValidId(uid) &&
+        isValidFileName(fileName) &&
+        isSuperAdmin() &&
+        request.auth.uid == uid;
+      allow list: if isValidId(uid) &&
+        isSuperAdmin() &&
+        request.auth.uid == uid;
+      allow create, update: if isValidId(uid) &&
+        isValidFileName(fileName) &&
+        isSuperAdmin() &&
+        request.auth.uid == uid &&
+        isAllowedDiagnosticImage() &&
+        hasNoPublicDownloadToken();
+      allow delete: if isValidId(uid) &&
+        isValidFileName(fileName) &&
+        isSuperAdmin() &&
+        request.auth.uid == uid;
     }
   }
 }

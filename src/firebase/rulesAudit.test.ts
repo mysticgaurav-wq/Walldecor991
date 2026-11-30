@@ -1463,5 +1463,108 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
       assert.ok(rMal.n <= 680, `Malicious payload "${label}" evaluated ${rMal.n} expressions — must reject cleanly before hitting 1000`);
     }
   });
+
+  it('Phase P2: enforces type-only server imports, strict compiled JS server build, production entrypoint alignment, and Node.js 22 CI smoke test', () => {
+    const authzSrc = fs.readFileSync(path.resolve(process.cwd(), 'server/firebaseAuthz.ts'), 'utf8');
+    assert.match(
+      authzSrc,
+      /import type \{\s*FirebaseServerConfigMeta,\s*VerifiedFirebaseUser,?\s*\} from '\.\/firebaseTokenVerifier\.ts';/,
+      'server/firebaseAuthz.ts must import FirebaseServerConfigMeta and VerifiedFirebaseUser with import type'
+    );
+    assert.match(
+      authzSrc,
+      /import \{\s*getFirebaseConfigMeta,\s*verifyFirebaseIdToken,?\s*\} from '\.\/firebaseTokenVerifier\.ts';/,
+      'server/firebaseAuthz.ts must import runtime helpers separately from firebaseTokenVerifier.ts'
+    );
+
+    const serverTsconfigPath = path.resolve(process.cwd(), 'tsconfig.server.json');
+    assert.equal(fs.existsSync(serverTsconfigPath), true, 'Expected tsconfig.server.json');
+    const serverTsconfig = JSON.parse(fs.readFileSync(serverTsconfigPath, 'utf8'));
+    assert.equal(serverTsconfig.compilerOptions.verbatimModuleSyntax, true);
+    assert.equal(serverTsconfig.compilerOptions.erasableSyntaxOnly, true);
+    assert.equal(serverTsconfig.compilerOptions.rewriteRelativeImportExtensions, true);
+    assert.equal(serverTsconfig.compilerOptions.outDir, 'dist-server');
+
+    const pkg = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8'));
+    assert.equal(pkg.scripts.dev, 'tsx server.ts', 'Must preserve AI Studio dev preview entrypoint');
+    assert.equal(pkg.scripts.start, 'node dist-server/server.js', 'Production start must run compiled JS server');
+    assert.match(pkg.scripts.build, /vite build/);
+    assert.match(pkg.scripts.build, /build:server/);
+    assert.ok(pkg.dependencies?.express, 'express must be a runtime dependency');
+    assert.ok(pkg.dependencies?.dotenv, 'dotenv must be a runtime dependency');
+    assert.ok(pkg.dependencies?.['@google/genai'], '@google/genai must be a runtime dependency');
+
+    const smokeScriptPath = path.resolve(process.cwd(), 'scripts/smoke-test-prod.mjs');
+    assert.equal(fs.existsSync(smokeScriptPath), true, 'Expected scripts/smoke-test-prod.mjs');
+
+    const workflow = fs.readFileSync(
+      path.resolve(process.cwd(), '.github/workflows/firebase-security.yml'),
+      'utf8'
+    );
+    assert.match(workflow, /production-startup-smoke-test:/);
+    assert.match(workflow, /node-version:\s*"22"/);
+    assert.match(workflow, /npm prune --omit=dev/);
+    assert.match(workflow, /npm run test:smoke:prod/);
+  });
+
+  it('Phase P5: enforces Cloud Storage bucket binding, private-drafts & admin-diagnostics rules, no public bucket listing, and zero persistent public download URLs on confidential files', () => {
+    // 1. Provisioned bucket binding verified in config.ts and firebase-applet-config.json
+    const fbCfg = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'firebase-applet-config.json'), 'utf8'));
+    assert.equal(fbCfg.projectId, 'elevated-passkey-5gtt6');
+    assert.equal(fbCfg.storageBucket, 'elevated-passkey-5gtt6.firebasestorage.app');
+    assert.equal(fbCfg.firestoreDatabaseId, 'ai-studio-walldecor99-a86e6a95-bc03-434c-862b-296e5dae93ce');
+
+    const configSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/firebase/config.ts'), 'utf8');
+    assert.match(configSrc, /getStorage\(\s*app,\s*firebaseConfig\.storageBucket \? `gs:\/\/\$\{firebaseConfig\.storageBucket\}` : undefined\s*\)/);
+
+    // 2. storage.rules enforces private-drafts, admin-diagnostics, active-claim checks, public list blocking, and download-token blocking
+    assert.match(storageRulesContent, /function hasNoPublicDownloadToken\(\)[\s\S]*?firebaseStorageDownloadTokens/);
+    assert.match(storageRulesContent, /request\.auth\.token\.get\('active', true\) == true/);
+    assert.match(storageRulesContent, /function isAllowedDiagnosticImage\(\)[\s\S]*?1024 \* 1024/);
+    const storageRulesNoComments = storageRulesContent.replace(/\/\/[^\n]*/g, '');
+    assert.doesNotMatch(storageRulesNoComments, /image\/svg\+xml/, 'storage.rules must never allow SVG image uploads');
+
+    // Public paths allow `get` only and restrict `list` to Super Admin
+    for (const prefix of ['products/\\{productId\\}/\\{folder\\}/\\{fileName\\}', 'categories/\\{fileName\\}', 'brands/\\{fileName\\}', 'banners/\\{fileName\\}', 'catalogues/\\{fileName\\}']) {
+      assert.match(
+        storageRulesContent,
+        new RegExp(`match \\/${prefix}[\\s\\S]*?allow get:[\\s\\S]*?allow list: if isSuperAdmin\\(\\);`),
+        `Expected public path ${prefix} to separate allow get from Super Admin-only allow list`
+      );
+    }
+
+    // Confidential unpublished product drafts strictly Admin/Staff read/write, Super Admin delete, no public download tokens
+    assert.match(
+      storageRulesContent,
+      /match \/private-drafts\/\{draftId\}\/\{folder\}\/\{fileName\}[\s\S]*?allow get:[\s\S]*?isAdminOrStaff\(\);[\s\S]*?allow create, update:[\s\S]*?isAllowedImage\(\) &&[\s\S]*?hasNoPublicDownloadToken\(\);[\s\S]*?allow delete:[\s\S]*?isSuperAdmin\(\);/
+    );
+
+    // Super Admin-only diagnostic path strictly scoped to own UID and <= 1 MB diagnostic image
+    assert.match(
+      storageRulesContent,
+      /match \/admin-diagnostics\/\{uid\}\/\{fileName\}[\s\S]*?isSuperAdmin\(\) &&[\s\S]*?request\.auth\.uid == uid;[\s\S]*?isAllowedDiagnosticImage\(\) &&[\s\S]*?hasNoPublicDownloadToken\(\);/
+    );
+
+    // 3. Client upload pipeline NEVER mints persistent public download URLs for confidential files
+    const storageSvcSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/firebase/storageService.ts'), 'utf8');
+    assert.match(storageSvcSrc, /if \(isConfidentialStoragePath\(normalizedPath\)\)\s*\{\s*throw new Error/);
+    const privateUploadFn = storageSvcSrc.match(/export async function uploadPrivateBlobToStorage[\s\S]*?\n\}/);
+    assert.ok(privateUploadFn, 'Expected uploadPrivateBlobToStorage helper');
+    assert.doesNotMatch(privateUploadFn[0], /getDownloadURL\s*\(/, 'uploadPrivateBlobToStorage must NEVER call getDownloadURL()');
+
+    const diagFn = storageSvcSrc.match(/export async function runAdminStorageDiagnostic[\s\S]*?\n\}/);
+    assert.ok(diagFn, 'Expected runAdminStorageDiagnostic helper');
+    assert.doesNotMatch(diagFn[0], /getDownloadURL\s*\(/, 'runAdminStorageDiagnostic must NEVER call getDownloadURL()');
+    assert.match(diagFn[0], /uploadPrivateBlobToStorage/);
+    assert.match(diagFn[0], /readPrivateBytesFromStorage/);
+    assert.match(diagFn[0], /deleteObject/);
+
+    const importSvcSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/firebase/catalogueImportService.ts'), 'utf8');
+    const pdfUploadFn = importSvcSrc.match(/export async function uploadPrivateSupplierPdf[\s\S]*?\n\}/);
+    assert.ok(pdfUploadFn, 'Expected uploadPrivateSupplierPdf helper');
+    assert.match(pdfUploadFn[0], /uploadPrivateBlobToStorage/);
+    assert.doesNotMatch(pdfUploadFn[0], /downloadUrl:/, 'uploadPrivateSupplierPdf must NOT return a persistent public downloadUrl');
+  });
 });
+
 

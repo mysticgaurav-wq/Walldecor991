@@ -107,3 +107,64 @@ jobs:
             reports/security/
           retention-days: 14
           if-no-files-found: warn
+
+  production-startup-smoke-test:
+    name: Cloud Run Production Startup Smoke Test (Node.js 22)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    env:
+      NODE_ENV: production
+      PORT: "3000"
+      SECURITY_REPORT_DIR: reports/prod-smoke
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 22 (Matches Cloud Run Runtime)
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install locked dependencies
+        run: npm ci --include=dev
+
+      - name: Verify Node.js 22 toolchain
+        run: |
+          mkdir -p "$SECURITY_REPORT_DIR"
+          node -v
+          npm -v
+
+      - name: TypeScript type check (client + strict server build config)
+        run: |
+          npm run lint | tee "$SECURITY_REPORT_DIR/node22-typecheck.txt"
+
+      - name: Build production frontend and compiled server JS
+        run: |
+          npm run build | tee "$SECURITY_REPORT_DIR/node22-build.txt"
+
+      - name: Smoke test Node.js 22 direct server.ts compatibility (regression guard)
+        run: |
+          set -o pipefail
+          node scripts/smoke-test-prod.mjs --entrypoint server.ts 2>&1 | tee "$SECURITY_REPORT_DIR/node22-server-ts-smoke.txt"
+
+      - name: Prune devDependencies to simulate production Cloud Run container
+        run: npm prune --omit=dev
+
+      - name: Smoke test exact compiled production startup (NODE_ENV=production PORT=3000 npm start)
+        run: |
+          set -o pipefail
+          npm run test:smoke:prod 2>&1 | tee "$SECURITY_REPORT_DIR/node22-prod-compiled-smoke.txt"
+
+      - name: Upload production smoke test logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: walldecor99-prod-smoke-node22-${{ github.run_number }}
+          path: |
+            reports/prod-smoke/
+          retention-days: 14
+          if-no-files-found: warn
+

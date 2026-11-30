@@ -10,7 +10,7 @@ import {
   resolveSafeExtractedImagePath,
   sanitizeExtractedProduct,
   validateExtractedImageBuffer,
-} from './geminiPdfParser';
+} from './geminiPdfParser.ts';
 
 test('normalizes valid 0..1000 Gemini bounding boxes and rejects degenerate boxes', () => {
   const fromArray = normalizeGeminiBoundingBox([120.4, 50.2, 640.8, 490.1]);

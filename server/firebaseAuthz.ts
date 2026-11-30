@@ -1,6 +1,9 @@
-import {
+import type {
   FirebaseServerConfigMeta,
   VerifiedFirebaseUser,
+} from './firebaseTokenVerifier.ts';
+
+import {
   getFirebaseConfigMeta,
   verifyFirebaseIdToken,
 } from './firebaseTokenVerifier.ts';

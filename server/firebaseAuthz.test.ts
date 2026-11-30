@@ -10,7 +10,8 @@ import {
   extractBearerToken,
   isCategoryAuthorized,
 } from './firebaseAuthz.ts';
-import { getFirebaseConfigMeta, VerifiedFirebaseUser } from './firebaseTokenVerifier.ts';
+import type { VerifiedFirebaseUser } from './firebaseTokenVerifier.ts';
+import { getFirebaseConfigMeta } from './firebaseTokenVerifier.ts';
 
 const TEST_CONFIG = {
   projectId: 'elevated-passkey-5gtt6',

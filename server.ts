@@ -3,6 +3,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { AuthorizedActor } from './server/firebaseAuthz.ts';
 import {
   AuthzError,
   authorizePrivilegedRequest,
@@ -19,10 +20,14 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const APP_ROOT =
+  path.basename(__dirname) === 'dist-server'
+    ? path.resolve(__dirname, '..')
+    : __dirname;
 const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
 
-const EXTRACTED_IMAGES_DIR = path.resolve(__dirname, 'public', 'images', 'extracted');
+const EXTRACTED_IMAGES_DIR = path.resolve(APP_ROOT, 'public', 'images', 'extracted');
 fs.mkdirSync(EXTRACTED_IMAGES_DIR, { recursive: true });
 
 const geminiRateLimiter = createSlidingWindowRateLimiter({
@@ -111,7 +116,7 @@ async function startServer() {
         ? normalizeCategoryId(context.defaultCategoryId)
         : undefined;
 
-    let actor;
+    let actor: AuthorizedActor;
     try {
       actor = await authorizePrivilegedRequest(req.headers.authorization, {
         requiredCategoryId: requestedCategoryId,
@@ -183,7 +188,7 @@ async function startServer() {
         ? normalizeCategoryId(body.categoryId)
         : undefined;
 
-    let actor;
+    let actor: AuthorizedActor;
     try {
       actor = await authorizePrivilegedRequest(req.headers.authorization, {
         requiredCategoryId: requestedCategoryId,
@@ -229,6 +234,11 @@ async function startServer() {
       const msg = err instanceof Error ? err.message : 'Failed to save extracted image.';
       res.status(500).json({ error: msg });
     }
+  });
+
+  // Reject unknown API routes with JSON 404 instead of falling through to SPA index.html
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API route not found.' });
   });
 
   // Mount Vite dev server in development or static dist/ bundle in production
@@ -300,8 +310,20 @@ export class ErrorOverlay extends HTMLElement {}
     }
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
+    const distDir = path.resolve(APP_ROOT, 'dist');
+    app.use(
+      express.static(distDir, {
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.mjs')) {
+            res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+          }
+          if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+          res.setHeader('X-Content-Type-Options', 'nosniff');
+        },
+      })
+    );
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });

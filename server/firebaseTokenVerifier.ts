@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const GOOGLE_CERTS_URL =
   'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
@@ -26,18 +30,26 @@ export interface FirebaseServerConfigMeta {
 export function getFirebaseConfigMeta(): FirebaseServerConfigMeta {
   let projectId = '';
   let firestoreDatabaseId = '';
-  try {
-    const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-    const raw = fs.readFileSync(configPath, 'utf8');
-    const parsed = JSON.parse(raw) as { projectId?: string; firestoreDatabaseId?: string };
-    if (parsed.projectId && typeof parsed.projectId === 'string') {
-      projectId = parsed.projectId.trim();
+  const candidatePaths = [
+    path.resolve(process.cwd(), 'firebase-applet-config.json'),
+    path.resolve(__dirname, '..', 'firebase-applet-config.json'),
+    path.resolve(__dirname, '..', '..', 'firebase-applet-config.json'),
+  ];
+  for (const configPath of candidatePaths) {
+    try {
+      if (!fs.existsSync(configPath)) continue;
+      const raw = fs.readFileSync(configPath, 'utf8');
+      const parsed = JSON.parse(raw) as { projectId?: string; firestoreDatabaseId?: string };
+      if (parsed.projectId && typeof parsed.projectId === 'string') {
+        projectId = parsed.projectId.trim();
+      }
+      if (parsed.firestoreDatabaseId && typeof parsed.firestoreDatabaseId === 'string') {
+        firestoreDatabaseId = parsed.firestoreDatabaseId.trim();
+      }
+      if (projectId) break;
+    } catch {
+      // Try next candidate path or fallback to env
     }
-    if (parsed.firestoreDatabaseId && typeof parsed.firestoreDatabaseId === 'string') {
-      firestoreDatabaseId = parsed.firestoreDatabaseId.trim();
-    }
-  } catch {
-    // Fallback to env if provided
   }
   return {
     projectId: projectId || (process.env.FIREBASE_PROJECT_ID || '').trim(),

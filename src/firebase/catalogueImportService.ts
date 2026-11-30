@@ -25,9 +25,13 @@ import {
 } from './errorHandler';
 import { AuditActor, appendAuditLog, buildFirestoreProductPayload } from './firestoreService';
 import {
+  STORAGE_PATHS,
   classifyStorageError,
   compressImageAndCreateThumbnail,
+  isPrivateDraftImageRef,
+  promotePrivateDraftImageToPublicProduct,
   uploadBlobToStorage,
+  uploadPrivateBlobToStorage,
   validateUploadFile,
 } from './storageService';
 import {
@@ -465,6 +469,36 @@ export async function publishDraftToProductInFirestore(
   const existing = existingProducts.find((p) => p.id === productId || p.code.toLowerCase() === finalCode!.toLowerCase());
   const targetId = existing ? existing.id : productId;
 
+  // Promote any private unpublished draft images (/private-drafts/...) into permanent public
+  // storefront storage (/products/{targetId}/...) ONLY now that rights & price are confirmed.
+  let publishedMainImage = draft.mainImage;
+  if (publishedMainImage && isPrivateDraftImageRef(publishedMainImage)) {
+    const promoted = await promotePrivateDraftImageToPublicProduct(targetId, 'original', publishedMainImage);
+    publishedMainImage = promoted.downloadUrl;
+  }
+
+  let publishedMediaGallery = draft.mediaGallery ? { ...draft.mediaGallery } : undefined;
+  if (publishedMediaGallery) {
+    const galleryPromotionMap: Array<
+      [keyof NonNullable<ProductDraftRecord['mediaGallery']>, 'original' | 'thumbnails' | 'textures' | 'preview' | 'lifestyle' | 'closeup' | 'installation']
+    > = [
+      ['thumbnail', 'thumbnails'],
+      ['original', 'original'],
+      ['preview', 'preview'],
+      ['lifestyle', 'lifestyle'],
+      ['texture', 'textures'],
+      ['closeup', 'closeup'],
+      ['installation', 'installation'],
+    ];
+    for (const [key, folder] of galleryPromotionMap) {
+      const val = publishedMediaGallery[key];
+      if (typeof val === 'string' && isPrivateDraftImageRef(val)) {
+        const promoted = await promotePrivateDraftImageToPublicProduct(targetId, folder, val);
+        (publishedMediaGallery as Record<string, string | boolean | undefined>)[key] = promoted.downloadUrl;
+      }
+    }
+  }
+
   const productPayloadObj: Omit<Product, 'createdAt' | 'updatedAt'> & { id: string } = {
     id: targetId,
     code: finalCode,
@@ -515,16 +549,16 @@ export async function publishDraftToProductInFirestore(
     styleTags: draft.styleTags || (draft.style ? [draft.style] : []),
     description: draft.description || `${draft.name} curated for WALLDECOR99 interiors.`,
     installationInfo: 'Professional surface preparation and installation recommended.',
-    mainImage: draft.mainImage,
+    mainImage: publishedMainImage,
     images: [
-      ...(draft.mainImage ? [draft.mainImage] : []),
-      ...(draft.mediaGallery?.lifestyle && draft.mediaGallery.lifestyle !== draft.mainImage
-        ? [draft.mediaGallery.lifestyle]
+      ...(publishedMainImage ? [publishedMainImage] : []),
+      ...(publishedMediaGallery?.lifestyle && publishedMediaGallery.lifestyle !== publishedMainImage
+        ? [publishedMediaGallery.lifestyle]
         : []),
     ],
-    thumbnailImage: draft.mediaGallery?.thumbnail || draft.mainImage,
-    visualizerTextureImage: draft.mediaGallery?.textureApprovedForVisualizer ? draft.mediaGallery?.texture : undefined,
-    mediaGallery: draft.mediaGallery,
+    thumbnailImage: publishedMediaGallery?.thumbnail || publishedMainImage,
+    visualizerTextureImage: publishedMediaGallery?.textureApprovedForVisualizer ? publishedMediaGallery?.texture : undefined,
+    mediaGallery: publishedMediaGallery,
     imageFingerprint: draft.imageFingerprint,
     attributes: draft.attributes,
     rightsConfirmed: true,
@@ -1158,6 +1192,8 @@ export async function rollbackPriceBatchInFirestore(
 // =============================================================================
 export interface MediaUploadOutcome {
   status: 'uploaded-cloud' | 'staging-local';
+  /** True ONLY when the file is permanently persisted in Firebase Cloud Storage. */
+  isPermanentCloudStorage: boolean;
   downloadUrl?: string;
   storagePath?: string;
   localPreviewUrl?: string;
@@ -1166,36 +1202,49 @@ export interface MediaUploadOutcome {
 
 /**
  * Attempts to upload a private supplier PDF to `private-catalogues/{catalogueId}/`.
- * If Firebase Storage Blaze billing is not enabled, honestly returns `staging-local`
- * instead of simulating a cloud upload or writing Base64 into Firestore.
+ * Runs with timeout & cancellation support and NEVER claims Cloud Storage success
+ * when the file exceeds the 25 MB storage.rules cap or stays in local browser staging.
  */
 export async function uploadPrivateSupplierPdf(
   catalogueId: string,
   file: File,
-  onProgress?: (percent: number) => void
+  onProgress?: (percent: number) => void,
+  options: { timeoutMs?: number; signal?: AbortSignal } = {}
 ): Promise<MediaUploadOutcome> {
   const valid = validateUploadFile(file, 'pdf');
   if (!valid.valid) {
-    return { status: 'staging-local', message: valid.error || 'Invalid PDF file' };
+    const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+    return {
+      status: 'staging-local',
+      isPermanentCloudStorage: false,
+      message:
+        file.size > 25 * 1024 * 1024
+          ? `PDF (${sizeMb} MB) exceeds the 25 MB Firebase Storage rule limit. Loaded locally in browser for full multi-page extraction — NOT archived in Cloud Storage.`
+          : valid.error || 'Invalid PDF file (not uploaded to Cloud Storage).',
+    };
   }
-  const safeName = file.name.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').slice(0, 80);
-  const path = `private-catalogues/${sanitizeDocId(catalogueId, 'cat')}/${Date.now()}-${safeName}`;
+  const path = STORAGE_PATHS.privateCataloguePdf(
+    sanitizeDocId(catalogueId, 'cat'),
+    `${Date.now()}-${file.name}`
+  );
   try {
-    const res = await uploadBlobToStorage(path, file, 'application/pdf', onProgress);
+    const res = await uploadPrivateBlobToStorage(path, file, 'application/pdf', onProgress, {
+      timeoutMs: options.timeoutMs ?? 20_000,
+      signal: options.signal,
+    });
     return {
       status: 'uploaded-cloud',
-      downloadUrl: res.downloadUrl,
+      isPermanentCloudStorage: true,
       storagePath: res.storagePath,
-      message: 'Private supplier PDF uploaded securely to Firebase Cloud Storage.',
+      message:
+        'Private supplier PDF permanently archived in Firebase Cloud Storage (strictly private path — no persistent public download URL generated).',
     };
   } catch (err) {
     const info = classifyStorageError(err);
     return {
       status: 'staging-local',
-      localPreviewUrl: URL.createObjectURL(file),
-      message: info.requiresBillingApproval
-        ? `Cloud Storage bucket is not active on Blaze billing yet. PDF is loaded locally in browser staging for extraction & cropping (never stored as Base64 in Firestore).`
-        : info.message,
+      isPermanentCloudStorage: false,
+      message: `Not stored in Firebase Cloud Storage (${info.message}). PDF remains open locally in browser for extraction & cropping.`,
     };
   }
 }
@@ -1208,7 +1257,11 @@ export async function uploadTypedProductMedia(
 ): Promise<MediaUploadOutcome> {
   const valid = validateUploadFile(file, 'image');
   if (!valid.valid) {
-    return { status: 'staging-local', message: valid.error || 'Invalid image file' };
+    return {
+      status: 'staging-local',
+      isPermanentCloudStorage: false,
+      message: valid.error || 'Invalid image file',
+    };
   }
   try {
     const { optimized, contentType, ext } = await compressImageAndCreateThumbnail(file, role === 'thumbnails' ? 420 : 1400, 420);
@@ -1216,6 +1269,7 @@ export async function uploadTypedProductMedia(
     const res = await uploadBlobToStorage(path, optimized, contentType, onProgress);
     return {
       status: 'uploaded-cloud',
+      isPermanentCloudStorage: true,
       downloadUrl: res.downloadUrl,
       storagePath: res.storagePath,
       message: `Uploaded ${role} media to Firebase Cloud Storage.`,
@@ -1224,10 +1278,9 @@ export async function uploadTypedProductMedia(
     const info = classifyStorageError(err);
     return {
       status: 'staging-local',
+      isPermanentCloudStorage: false,
       localPreviewUrl: URL.createObjectURL(file),
-      message: info.requiresBillingApproval
-        ? 'Cloud Storage requires Blaze billing activation. Image is kept in local session staging only; paste an HTTPS or studio asset URL to persist permanently.'
-        : info.message,
+      message: info.message,
     };
   }
 }

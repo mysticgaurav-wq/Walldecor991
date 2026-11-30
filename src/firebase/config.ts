@@ -16,6 +16,8 @@ export const FIREBASE_META = {
   projectId: firebaseConfig.projectId,
   firestoreDatabaseId: firebaseConfig.firestoreDatabaseId,
   storageBucket: firebaseConfig.storageBucket,
+  storageBucketUrl: `gs://${firebaseConfig.storageBucket}`,
+  storageRegion: 'US-EAST1',
   authDomain: firebaseConfig.authDomain,
   bootstrapSuperAdminEmail: 'aravavin@gmail.com',
   appCheckConfigured: Boolean(firebaseConfig.recaptchaSiteKey),
@@ -57,7 +59,10 @@ function createFirestoreInstance(firebaseApp: FirebaseApp): Firestore {
 
 export const db: Firestore = createFirestoreInstance(app);
 
-export const storage: FirebaseStorage = getStorage(app);
+export const storage: FirebaseStorage = getStorage(
+  app,
+  firebaseConfig.storageBucket ? `gs://${firebaseConfig.storageBucket}` : undefined
+);
 
 export let appCheck: AppCheck | null = null;
 if (typeof window !== 'undefined' && firebaseConfig.recaptchaSiteKey) {

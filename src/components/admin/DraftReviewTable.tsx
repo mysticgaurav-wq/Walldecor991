@@ -29,6 +29,7 @@ import {
 } from '../../firebase/catalogueImportService';
 import { extractFriendlyErrorMessage } from '../../firebase/errorHandler';
 import { estimateCoverageFromDimensions, formatCurrency } from '../../utils/materialCalculator';
+import { ProtectedStorageImage } from './ProtectedStorageImage';
 
 interface DraftReviewTableProps {
   mode: 'drafts' | 'published';
@@ -469,7 +470,11 @@ export function DraftReviewTable({
                           <div className="flex items-center gap-2.5">
                             <div className="w-11 h-11 rounded-xl bg-[#FAF8F2] border border-[#E8E2D8] overflow-hidden shrink-0 flex items-center justify-center">
                               {d.mainImage ? (
-                                <img src={d.mainImage} alt={d.name} className="w-full h-full object-cover" />
+                                <ProtectedStorageImage
+                                  src={d.mainImage}
+                                  alt={d.name}
+                                  className="w-full h-full object-cover"
+                                />
                               ) : (
                                 <AlertTriangle className="w-4 h-4 text-amber-600" />
                               )}

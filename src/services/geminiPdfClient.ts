@@ -1,6 +1,7 @@
 import { auth } from '../firebase/config';
 import {
   classifyStorageError,
+  uploadPrivateDraftImagePair,
   uploadProductImagePair,
 } from '../firebase/storageService';
 import {
@@ -83,7 +84,12 @@ export async function parsePdfPageViaServer(params: {
   imageDataUrl: string;
   pageText: string;
   catalogue?: CatalogueDocument;
+  signal?: AbortSignal;
+  timeoutMs?: number;
 }): Promise<GeminiPageParseResult> {
+  if (params.signal?.aborted) {
+    throw new DOMException('Gemini extraction cancelled.', 'AbortError');
+  }
   const authHeader = await getBearerAuthHeader();
 
   const match = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/i.exec(params.imageDataUrl);
@@ -93,28 +99,55 @@ export async function parsePdfPageViaServer(params: {
   const mimeType = match[1].toLowerCase();
   const imageBase64 = match[2];
 
-  const response = await fetch('/api/gemini/parse-pdf-page', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: authHeader,
-    },
-    body: JSON.stringify({
-      pageNumber: params.pageNumber,
-      mimeType,
-      imageBase64,
-      pageText: params.pageText,
-      context: {
-        catalogueTitle: params.catalogue?.title,
-        defaultCategoryId: params.catalogue?.categoryId,
-        defaultBrand: params.catalogue?.brand,
-        defaultCollection: params.catalogue?.collectionName,
-        defaultMaterial: params.catalogue?.defaultMaterial,
-        defaultDimensions: params.catalogue?.defaultDimensions,
-        defaultUnit: params.catalogue?.defaultUnit,
+  const timeoutMs = params.timeoutMs ?? 45_000;
+  const controller = new AbortController();
+  const onExternalAbort = () => controller.abort();
+  params.signal?.addEventListener('abort', onExternalAbort, { once: true });
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  let response: Response;
+  try {
+    response = await fetch('/api/gemini/parse-pdf-page', {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: authHeader,
       },
-    }),
-  });
+      body: JSON.stringify({
+        pageNumber: params.pageNumber,
+        mimeType,
+        imageBase64,
+        pageText: params.pageText,
+        context: {
+          catalogueTitle: params.catalogue?.title,
+          defaultCategoryId: params.catalogue?.categoryId,
+          defaultBrand: params.catalogue?.brand,
+          defaultCollection: params.catalogue?.collectionName,
+          defaultMaterial: params.catalogue?.defaultMaterial,
+          defaultDimensions: params.catalogue?.defaultDimensions,
+          defaultUnit: params.catalogue?.defaultUnit,
+        },
+      }),
+    });
+  } catch (err) {
+    if (timedOut) {
+      throw new Error(
+        `Gemini extraction on Page ${params.pageNumber} timed out after ${Math.round(timeoutMs / 1000)}s. Retry this page.`
+      );
+    }
+    if (params.signal?.aborted) {
+      throw new DOMException('Gemini extraction cancelled.', 'AbortError');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    params.signal?.removeEventListener('abort', onExternalAbort);
+  }
 
   const payload = (await response.json().catch(() => ({}))) as Partial<GeminiPageParseResult> & {
     error?: string;
@@ -133,7 +166,8 @@ export async function parsePdfPageViaServer(params: {
 }
 
 /**
- * Crops a normalized [0..1000] bounding box from a rendered PDF canvas into a crisp JPEG Blob + dataUrl preview.
+ * Crops a normalized [0..1000] bounding box from a rendered PDF canvas into a crisp JPEG Blob + dataUrl preview,
+ * immediately releasing the temporary offscreen canvas backing store for mobile memory safety.
  */
 export async function cropNormalizedRegionFromCanvas(
   sourceCanvas: HTMLCanvasElement,
@@ -154,28 +188,33 @@ export async function cropNormalizedRegionFromCanvas(
   const outCanvas = document.createElement('canvas');
   outCanvas.width = outW;
   outCanvas.height = outH;
-  const ctx = outCanvas.getContext('2d');
-  if (!ctx) {
-    throw new Error('Browser canvas context unavailable for cropping.');
+  try {
+    const ctx = outCanvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Browser canvas context unavailable for cropping.');
+    }
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(sourceCanvas, x, y, rawW, rawH, 0, 0, outW, outH);
+
+    const previewDataUrl = outCanvas.toDataURL('image/jpeg', 0.86);
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      outCanvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error('Failed to encode cropped JPEG asset.'))),
+        'image/jpeg',
+        0.9
+      );
+    });
+
+    return {
+      blob,
+      previewDataUrl,
+      pixelRect: { x, y, width: rawW, height: rawH },
+    };
+  } finally {
+    outCanvas.width = 0;
+    outCanvas.height = 0;
   }
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(sourceCanvas, x, y, rawW, rawH, 0, 0, outW, outH);
-
-  const previewDataUrl = outCanvas.toDataURL('image/jpeg', 0.88);
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    outCanvas.toBlob(
-      (b) => (b ? resolve(b) : reject(new Error('Failed to encode cropped JPEG asset.'))),
-      'image/jpeg',
-      0.9
-    );
-  });
-
-  return {
-    blob,
-    previewDataUrl,
-    pixelRect: { x, y, width: rawW, height: rawH },
-  };
 }
 
 function blobToBase64(blob: Blob): Promise<string> {
@@ -191,17 +230,34 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
+export interface PersistedImageAssetResult {
+  mainImageUrl: string;
+  thumbnailUrl: string;
+  storageMode: 'firebase-storage' | 'ephemeral-server-fs';
+  visibility: 'private-draft' | 'public-product';
+  /** True ONLY when the asset was permanently written to Firebase Cloud Storage. */
+  isPermanentCloudStorage: boolean;
+  warning?: string;
+}
+
 /**
- * Persists a cropped PDF asset to Firebase Cloud Storage first.
- * If Cloud Storage bucket is unavailable on Spark/Starter tier, falls back cleanly to the
- * authenticated server asset endpoint (/api/assets/save-extracted-image -> /images/extracted/*)
- * so Firestore documents NEVER receive Base64 data URIs and every product renders reliably.
+ * Persists a cropped PDF asset permanently to Firebase Cloud Storage.
+ * - Defaults to `visibility: 'private-draft'` (`private-drafts/{slug}/...`) with NO persistent
+ *   public download URLs so unpublished supplier images remain private until explicitly published.
+ * - Uses `visibility: 'public-product'` (`products/{slug}/...`) only when publishing live.
+ * - By default (`requirePermanentCloudStorage = true`), throws an actionable Cloud Storage error
+ *   if Firebase Storage is unavailable rather than silently saving to ephemeral Cloud Run disk.
  */
 export async function persistExtractedImageAsset(params: {
   slug: string;
   blob: Blob;
   categoryId?: string;
-}): Promise<{ mainImageUrl: string; thumbnailUrl: string; storageMode: 'firebase-storage' | 'server-static' }> {
+  visibility?: 'private-draft' | 'public-product';
+  requirePermanentCloudStorage?: boolean;
+  onProgress?: (percent: number) => void;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}): Promise<PersistedImageAssetResult> {
   const safeSlug = params.slug
     .trim()
     .toLowerCase()
@@ -209,24 +265,48 @@ export async function persistExtractedImageAsset(params: {
     .slice(0, 64) || `pdf-asset-${Date.now()}`;
 
   const file = new File([params.blob], `${safeSlug}.jpg`, { type: 'image/jpeg' });
+  const requirePermanent = params.requirePermanentCloudStorage ?? true;
+  const visibility = params.visibility ?? 'private-draft';
 
   try {
-    const uploaded = await uploadProductImagePair(safeSlug, file);
+    if (visibility === 'private-draft') {
+      const uploaded = await uploadPrivateDraftImagePair(safeSlug, file, params.onProgress, {
+        timeoutMs: params.timeoutMs ?? 25_000,
+        signal: params.signal,
+      });
+      return {
+        mainImageUrl: uploaded.mainImageRef,
+        thumbnailUrl: uploaded.thumbnailRef,
+        storageMode: 'firebase-storage',
+        visibility: 'private-draft',
+        isPermanentCloudStorage: true,
+      };
+    }
+
+    const uploaded = await uploadProductImagePair(safeSlug, file, params.onProgress, {
+      timeoutMs: params.timeoutMs ?? 25_000,
+      signal: params.signal,
+    });
     return {
       mainImageUrl: uploaded.mainImageUrl,
       thumbnailUrl: uploaded.thumbnailUrl,
       storageMode: 'firebase-storage',
+      visibility: 'public-product',
+      isPermanentCloudStorage: true,
     };
   } catch (err) {
     const classified = classifyStorageError(err);
-    if (!classified.requiresBillingApproval) {
-      throw err;
+    if (requirePermanent || !classified.requiresBillingApproval) {
+      throw new Error(
+        `Permanent Firebase Cloud Storage upload failed: ${classified.message} (Approved product images are not saved to ephemeral server storage.)`
+      );
     }
 
     const authHeader = await getBearerAuthHeader();
     const imageBase64 = await blobToBase64(params.blob);
     const res = await fetch('/api/assets/save-extracted-image', {
       method: 'POST',
+      signal: params.signal,
       headers: {
         'Content-Type': 'application/json',
         Authorization: authHeader,
@@ -241,19 +321,24 @@ export async function persistExtractedImageAsset(params: {
 
     const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
     if (!res.ok || !data.url) {
-      throw new Error(data.error || 'Failed to save extracted image asset.');
+      throw new Error(data.error || 'Failed to save temporary preview image asset.');
     }
 
     return {
       mainImageUrl: data.url,
       thumbnailUrl: data.url,
-      storageMode: 'server-static',
+      storageMode: 'ephemeral-server-fs',
+      visibility,
+      isPermanentCloudStorage: false,
+      warning:
+        'Saved ONLY to ephemeral server disk (NOT Firebase Cloud Storage). File will be lost on container restart/redeploy.',
     };
   }
 }
 
 /**
  * Converts an approved Gemini-extracted product + hosted asset URLs into a schema-valid ProductDraftRecord.
+ * Preserves extracted facts honestly without inventing missing prices, MRP, SKUs, or specifications.
  */
 export function buildDraftRecordFromGeminiExtraction(params: {
   item: GeminiExtractedProductItem;
@@ -276,17 +361,17 @@ export function buildDraftRecordFromGeminiExtraction(params: {
         ? fallbackSellingPrice
         : null;
 
+  // Never fabricate MRP when unprinted in the PDF catalogue
   const resolvedMrp =
-    item.mrp && resolvedPrice && item.mrp >= resolvedPrice
+    item.mrp && item.mrp > 0 && (!resolvedPrice || item.mrp >= resolvedPrice)
       ? item.mrp
-      : resolvedPrice
-        ? Math.round(resolvedPrice * 1.18)
-        : null;
+      : null;
 
   const flags: string[] = [];
-  if (!item.code.trim()) flags.push('SKU will be auto-allocated on publish');
-  if (!resolvedPrice) flags.push('Missing Selling Price — set a price before publishing');
-  if (!params.mainImageUrl) flags.push('Missing hosted swatch image URL');
+  if (!item.code.trim()) flags.push('Missing SKU — enter or allocate before publishing');
+  if (!resolvedPrice) flags.push('Missing Selling Price — stays in draft until priced');
+  if (!params.mainImageUrl) flags.push('Missing permanent Firebase Storage image URL');
+  if (!item.dimensions.trim()) flags.push('Dimensions not printed in PDF');
 
   const nowIso = new Date().toISOString();
 
@@ -330,7 +415,7 @@ export function buildDraftRecordFromGeminiExtraction(params: {
     rooms: item.rooms,
     styleTags: item.styleTags,
     validationFlags: flags,
-    status: resolvedPrice && params.rightsConfirmed ? 'approved' : 'draft',
+    status: resolvedPrice && params.mainImageUrl && params.rightsConfirmed ? 'approved' : 'draft',
     rightsConfirmed: params.rightsConfirmed,
     createdAt: nowIso,
     updatedAt: nowIso,
