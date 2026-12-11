@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   AlertOctagon,
@@ -150,6 +150,10 @@ export function CatalogueManagementHub({
   onToast,
 }: CatalogueManagementHubProps) {
   const [activeTab, setActiveTab] = useState<CatalogueSubTab>(initialTab);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
   const [rollingBackJobId, setRollingBackJobId] = useState<string | null>(null);
   const [savingCatalogue, setSavingCatalogue] = useState(false);
   const [catalogueSearch, setCatalogueSearch] = useState('');
@@ -824,6 +828,7 @@ export function CatalogueManagementHub({
           existingProducts={products}
           actor={actor}
           isSuperAdmin={isSuperAdmin}
+          onSaveCatalogue={onSaveCatalogue}
           onDraftSaved={(draft) => onDraftsChange([draft, ...drafts])}
           onBatchSyncComplete={({ publishedProducts, savedDrafts, importJob }) => {
             if (importJob) onImportJobsChange([importJob, ...importJobs]);

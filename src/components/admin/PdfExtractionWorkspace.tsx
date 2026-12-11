@@ -77,6 +77,13 @@ import {
   GeminiDetectedCanvasBox,
   GeminiPdfAutoParserPanel,
 } from './GeminiPdfAutoParserPanel';
+import {
+  AUTO_CREATE_CATALOGUE_OPTION,
+  buildUploadedPdfCatalogueDoc,
+  computeAiUploaderWorkflowStatus,
+  deriveCatalogueFromPdfFilename,
+  resolveAutoUploadExtractionPlan,
+} from '../../utils/aiPdfUploaderFlow';
 
 interface PdfExtractionWorkspaceProps {
   catalogues: CatalogueDocument[];
@@ -84,12 +91,15 @@ interface PdfExtractionWorkspaceProps {
   existingProducts?: Product[];
   actor: AuditActor;
   isSuperAdmin: boolean;
+  onSaveCatalogue?: (catDoc: CatalogueDocument) => Promise<void> | void;
   onDraftSaved: (draft: ProductDraftRecord) => void;
   onBatchSyncComplete?: (result: {
     publishedProducts: Product[];
     savedDrafts: ProductDraftRecord[];
     importJob?: ImportJobRecord;
   }) => void;
+  onOpenProducts?: () => void;
+  onOpenStorefront?: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -111,6 +121,7 @@ interface BackgroundPdfUploadState {
   status: 'idle' | 'uploading' | 'uploaded-cloud' | 'staging-local' | 'cancelled' | 'error';
   percent: number;
   message: string;
+  storagePath?: string;
   isPermanentCloudStorage: boolean;
 }
 
@@ -122,8 +133,11 @@ export function PdfExtractionWorkspace({
   existingProducts = [],
   actor,
   isSuperAdmin,
+  onSaveCatalogue,
   onDraftSaved,
   onBatchSyncComplete,
+  onOpenProducts,
+  onOpenStorefront,
   onToast,
 }: PdfExtractionWorkspaceProps) {
   const physicalCategories = useMemo(
@@ -134,8 +148,29 @@ export function PdfExtractionWorkspace({
   const renderProfile = useMemo(() => getBrowserPdfRenderProfile(), []);
 
   const [selectedCatalogueId, setSelectedCatalogueId] = useState(
+    isSuperAdmin && onSaveCatalogue
+      ? AUTO_CREATE_CATALOGUE_OPTION
+      : catalogues[0]?.id || 'cat-studio-2026'
+  );
+  const [resolvedCatalogueId, setResolvedCatalogueId] = useState(
     catalogues[0]?.id || 'cat-studio-2026'
   );
+  const [isDraggingPdf, setIsDraggingPdf] = useState(false);
+  const [quickCategoryId, setQuickCategoryId] = useState(
+    catalogues[0]?.categoryId || 'wallpaper'
+  );
+  const [quickDefaultPrice, setQuickDefaultPrice] = useState('');
+  const [quickRightsConfirmed, setQuickRightsConfirmed] = useState(false);
+  const [autoExtractOnUpload, setAutoExtractOnUpload] = useState(true);
+  const [autoAddProductsOnUpload, setAutoAddProductsOnUpload] = useState(true);
+  const [autoExtractTrigger, setAutoExtractTrigger] = useState<{
+    runId: number;
+    pages: number[];
+    autoPublish: boolean;
+  } | null>(null);
+  const [catalogueLinkedInFirestore, setCatalogueLinkedInFirestore] = useState(false);
+  const [sessionPublishedCount, setSessionPublishedCount] = useState(0);
+  const [sessionDraftCount, setSessionDraftCount] = useState(0);
   const [pdfFileName, setPdfFileName] = useState('');
   const [pdfFileSizeBytes, setPdfFileSizeBytes] = useState(0);
   const [loadingPdf, setLoadingPdf] = useState(false);
@@ -210,11 +245,45 @@ export function PdfExtractionWorkspace({
   const cropUploadAbortRef = useRef<AbortController | null>(null);
   const pageTextCacheRef = useRef<Record<number, PageTextCacheEntry>>({});
   const thumbCacheRef = useRef<Record<number, string>>({});
+  const activeStoragePathRef = useRef<string>('');
+  const activePageCountRef = useRef<number>(0);
+  const activeCatalogueDocRef = useRef<CatalogueDocument | undefined>(undefined);
+  const autoRunCounterRef = useRef<number>(0);
 
-  const activeCatalogue = catalogues.find((c) => c.id === selectedCatalogueId);
+  const effectiveCatalogueId =
+    selectedCatalogueId === AUTO_CREATE_CATALOGUE_OPTION
+      ? resolvedCatalogueId
+      : selectedCatalogueId;
+  const activeCatalogue =
+    catalogues.find((c) => c.id === effectiveCatalogueId) || activeCatalogueDocRef.current;
   const activePageTextInfo = pageTextCache[activePageNum];
   const activePageCrops = cropsByPage[activePageNum] || [];
   const activeCrop = activePageCrops.find((c) => c.id === activeCropId) || null;
+
+  const storedPdfCatalogues = useMemo(
+    () => catalogues.filter((c) => Boolean(c.sourcePdfStoragePath || c.pdfUrl)),
+    [catalogues]
+  );
+
+  const threeStepStatus = useMemo(
+    () =>
+      computeAiUploaderWorkflowStatus({
+        pdfStorageStatus: pdfCloudUpload.status,
+        pdfStoragePath: pdfCloudUpload.storagePath,
+        pdfUploadPercent: pdfCloudUpload.percent,
+        catalogueLinkedInFirestore,
+        pipelineStages,
+        publishedProductCount: sessionPublishedCount,
+        savedDraftCount: sessionDraftCount,
+      }),
+    [
+      pdfCloudUpload,
+      catalogueLinkedInFirestore,
+      pipelineStages,
+      sessionPublishedCount,
+      sessionDraftCount,
+    ]
+  );
 
   const thumbnailWindow = useMemo(
     () => computeThumbnailWindow(activePageNum, totalPages, renderProfile.thumbnailWindowSize),
@@ -451,6 +520,62 @@ export function PdfExtractionWorkspace({
     };
   }, [pdfDoc, thumbnailWindow.startPage, thumbnailWindow.endPage, renderProfile.thumbnailScale]);
 
+  // Persist/link uploaded PDF's Firebase Storage path + page count to Firestore catalogues/{id} (Super Admin)
+  const persistCatalogueMetadata = useCallback(
+    async (params: {
+      catId: string;
+      fileName: string;
+      storagePath: string;
+      pageCount: number;
+      productCount?: number;
+    }) => {
+      if (!isSuperAdmin || !onSaveCatalogue || !params.storagePath) return;
+      const existing =
+        catalogues.find((c) => c.id === params.catId) ||
+        (activeCatalogueDocRef.current?.id === params.catId
+          ? activeCatalogueDocRef.current
+          : undefined);
+      const parsedFallbackPrice = quickDefaultPrice.trim() ? Number(quickDefaultPrice) : null;
+      const catDoc = buildUploadedPdfCatalogueDoc({
+        existingCatalogue: existing,
+        fileName: params.fileName,
+        categoryId: quickCategoryId || categoryId || 'wallpaper',
+        storagePath: params.storagePath,
+        pageCount: params.pageCount,
+        productCount: params.productCount,
+        rightsConfirmed: quickRightsConfirmed,
+        defaultSellingPrice:
+          parsedFallbackPrice && Number.isFinite(parsedFallbackPrice) && parsedFallbackPrice > 0
+            ? parsedFallbackPrice
+            : null,
+        defaultUnit: unit,
+        existingIds: catalogues.map((c) => c.id),
+      });
+      // Keep the resolved ID consistent with the Storage folder path
+      const finalizedDoc: CatalogueDocument = {
+        ...catDoc,
+        id: existing ? existing.id : params.catId,
+      };
+      try {
+        await onSaveCatalogue(finalizedDoc);
+        activeCatalogueDocRef.current = finalizedDoc;
+        setCatalogueLinkedInFirestore(true);
+      } catch {
+        // Non-blocking: PDF is still safely stored in Firebase Storage
+      }
+    },
+    [
+      isSuperAdmin,
+      onSaveCatalogue,
+      catalogues,
+      quickDefaultPrice,
+      quickCategoryId,
+      categoryId,
+      quickRightsConfirmed,
+      unit,
+    ]
+  );
+
   // 3. INDEPENDENT NON-BLOCKING PRIVATE PDF CLOUD STORAGE UPLOAD
   const startBackgroundPdfUpload = useCallback(
     async (rawFile: File, catId: string) => {
@@ -461,12 +586,12 @@ export function PdfExtractionWorkspace({
       setPdfCloudUpload({
         status: 'uploading',
         percent: 2,
-        message: 'Uploading private supplier PDF to Firebase Cloud Storage in background...',
+        message: 'Uploading product PDF to Firebase Cloud Storage...',
         isPermanentCloudStorage: false,
       });
       updateStage('cloud-storage-upload', {
         status: 'active',
-        detail: 'Uploading private PDF (0%)...',
+        detail: 'Uploading PDF to Storage (0%)...',
         percent: 2,
       });
 
@@ -478,15 +603,15 @@ export function PdfExtractionWorkspace({
           setPdfCloudUpload((prev) => ({
             ...prev,
             percent: pct,
-            message: `Uploading private supplier PDF to Firebase Cloud Storage (${pct}%)...`,
+            message: `Uploading product PDF to Firebase Cloud Storage (${pct}%)...`,
           }));
           updateStage('cloud-storage-upload', {
             status: 'active',
-            detail: `Uploading private PDF (${pct}%)`,
+            detail: `Uploading PDF (${pct}%)`,
             percent: pct,
           });
         },
-        { timeoutMs: 20_000, signal: controller.signal }
+        { timeoutMs: 25_000, signal: controller.signal }
       );
 
       if (controller.signal.aborted) {
@@ -504,21 +629,36 @@ export function PdfExtractionWorkspace({
         return;
       }
 
+      if (outcome.isPermanentCloudStorage && outcome.storagePath) {
+        activeStoragePathRef.current = outcome.storagePath;
+      }
+
       setPdfCloudUpload({
         status: outcome.isPermanentCloudStorage ? 'uploaded-cloud' : 'staging-local',
         percent: outcome.isPermanentCloudStorage ? 100 : 0,
         message: outcome.message,
+        storagePath: outcome.storagePath || undefined,
         isPermanentCloudStorage: outcome.isPermanentCloudStorage,
       });
       updateStage('cloud-storage-upload', {
         status: outcome.isPermanentCloudStorage ? 'done' : 'warning',
         detail: outcome.isPermanentCloudStorage
-          ? 'Private PDF permanently archived in Firebase Storage'
+          ? 'PDF permanently saved in Firebase Storage'
           : 'Local staging only — NOT in Cloud Storage',
         percent: outcome.isPermanentCloudStorage ? 100 : 0,
       });
+
+      if (outcome.isPermanentCloudStorage && outcome.storagePath) {
+        await persistCatalogueMetadata({
+          catId,
+          fileName: rawFile.name,
+          storagePath: outcome.storagePath,
+          pageCount: activePageCountRef.current,
+        });
+        onToast(`PDF saved to Firebase Storage (${outcome.storagePath})`);
+      }
     },
-    [updateStage]
+    [updateStage, persistCatalogueMetadata, onToast]
   );
 
   // 4. DECOUPLED, INSTANT PDF LOADING (never blocked by Firebase Storage!)
@@ -529,6 +669,38 @@ export function PdfExtractionWorkspace({
     const controller = new AbortController();
     loadAbortRef.current = controller;
     lastLoadedSourceRef.current = { bytes, fileName, rawFile };
+
+    // Resolve target catalogue ID (auto-create clean ID from PDF filename when selected)
+    let targetCatId = selectedCatalogueId;
+    if (selectedCatalogueId === AUTO_CREATE_CATALOGUE_OPTION) {
+      const derived = deriveCatalogueFromPdfFilename(
+        fileName,
+        quickCategoryId || categoryId || 'wallpaper',
+        Date.now(),
+        catalogues.map((c) => c.id)
+      );
+      targetCatId = derived.id;
+      setResolvedCatalogueId(targetCatId);
+      activeCatalogueDocRef.current = buildUploadedPdfCatalogueDoc({
+        fileName,
+        categoryId: quickCategoryId || categoryId || 'wallpaper',
+        storagePath: '',
+        pageCount: 0,
+        rightsConfirmed: quickRightsConfirmed,
+        existingIds: catalogues.map((c) => c.id),
+      });
+      activeCatalogueDocRef.current.id = targetCatId;
+    } else {
+      setResolvedCatalogueId(selectedCatalogueId);
+      activeCatalogueDocRef.current = catalogues.find((c) => c.id === selectedCatalogueId);
+    }
+
+    activeStoragePathRef.current = '';
+    activePageCountRef.current = 0;
+    setCatalogueLinkedInFirestore(false);
+    setSessionPublishedCount(0);
+    setSessionDraftCount(0);
+    setAutoExtractTrigger(null);
 
     setLoadingPdf(true);
     setPdfLoadError('');
@@ -565,7 +737,7 @@ export function PdfExtractionWorkspace({
 
     // Fire background private PDF upload INDEPENDENTLY so local rendering starts immediately
     if (rawFile) {
-      void startBackgroundPdfUpload(rawFile, selectedCatalogueId);
+      void startBackgroundPdfUpload(rawFile, targetCatId);
     } else {
       setPdfCloudUpload({
         status: 'staging-local',
@@ -603,6 +775,7 @@ export function PdfExtractionWorkspace({
 
       pdfDocRef.current = docProxy;
       const pageCount = docProxy.numPages;
+      activePageCountRef.current = pageCount;
 
       // Immediately show true page count and open Page 1 — NO 30-page blocking loop!
       setPdfDoc(docProxy);
@@ -619,6 +792,32 @@ export function PdfExtractionWorkspace({
         percent: 100,
       });
       onToast(`Loaded "${fileName}" (${pageCount} page${pageCount === 1 ? '' : 's'})`);
+
+      // If Cloud Storage upload already finished before PDF.js finished reading pageCount, update pageCount in Firestore
+      if (rawFile && activeStoragePathRef.current) {
+        void persistCatalogueMetadata({
+          catId: targetCatId,
+          fileName,
+          storagePath: activeStoragePathRef.current,
+          pageCount,
+        });
+      }
+
+      // Automatically trigger Gemini AI extraction right after PDF loads when enabled
+      const autoPlan = resolveAutoUploadExtractionPlan({
+        totalPages: pageCount,
+        autoExtractEnabled: autoExtractOnUpload && Boolean(rawFile),
+        autoPublishRequested: autoAddProductsOnUpload,
+        rightsConfirmed: quickRightsConfirmed,
+      });
+      if (autoPlan.shouldAutoExtract) {
+        autoRunCounterRef.current += 1;
+        setAutoExtractTrigger({
+          runId: autoRunCounterRef.current,
+          pages: autoPlan.pages,
+          autoPublish: autoPlan.shouldAutoPublish || autoAddProductsOnUpload,
+        });
+      }
     } catch (err) {
       const msg = classifyPdfError(err);
       setPdfLoadError(msg);
@@ -635,11 +834,7 @@ export function PdfExtractionWorkspace({
     }
   };
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    e.target.value = '';
-
+  const processSelectedPdfFile = async (file: File) => {
     const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
     if (!isPdf) {
       setPdfLoadError('Only valid PDF (.pdf) documents are supported.');
@@ -656,6 +851,21 @@ export function PdfExtractionWorkspace({
 
     const buffer = await file.arrayBuffer();
     await loadPdfBytes(new Uint8Array(buffer), file.name, file);
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    await processSelectedPdfFile(file);
+  };
+
+  const handlePdfDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDraggingPdf(false);
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    await processSelectedPdfFile(file);
   };
 
   const handleLoadSamplePdf = async () => {
@@ -678,7 +888,7 @@ export function PdfExtractionWorkspace({
   const handleRetryCloudUpload = () => {
     const rawFile = lastLoadedSourceRef.current?.rawFile;
     if (!rawFile) return;
-    void startBackgroundPdfUpload(rawFile, selectedCatalogueId);
+    void startBackgroundPdfUpload(rawFile, effectiveCatalogueId);
   };
 
   const handleJumpToPageSubmit = (e: React.FormEvent) => {
@@ -982,7 +1192,7 @@ export function PdfExtractionWorkspace({
       const draft: ProductDraftRecord = {
         id: `draft-pdf-${Date.now()}`,
         sourceType: 'pdf',
-        sourceCatalogueId: selectedCatalogueId,
+        sourceCatalogueId: effectiveCatalogueId,
         sourceCatalogueName: activeCatalogue?.title || pdfFileName || 'PDF Catalogue',
         sourcePageNumber: activePageNum,
         cropCoordinates: activeCrop
@@ -1025,8 +1235,8 @@ export function PdfExtractionWorkspace({
       // Persist page crop metadata to cataloguePages
       await saveCataloguePageInFirestore(
         {
-          id: `${selectedCatalogueId}-p${activePageNum}`,
-          catalogueId: selectedCatalogueId,
+          id: `${effectiveCatalogueId}-p${activePageNum}`,
+          catalogueId: effectiveCatalogueId,
           pageNumber: activePageNum,
           detectedCodes: activePageTextInfo?.candidates.map((c) => c.code) || [],
           extractedTextSnippet: (activePageTextInfo?.text || '').slice(0, 500),
@@ -1121,19 +1331,19 @@ export function PdfExtractionWorkspace({
   return (
     <div className="space-y-4">
       {/* Top Toolbar */}
-      <div className="bg-white rounded-3xl p-4 sm:p-5 border border-[#E8E2D8] space-y-3">
+      <div className="bg-white rounded-3xl p-4 sm:p-5 border border-[#E8E2D8] space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8C6D3F]">
-              Gemini AI PDF Parser · Lazy PDF.js Studio (1–500 Pages) &amp; Interactive Cropper
+              AI PDF Product Uploader · Firebase Cloud Storage + Gemini AI + Instant Web App Sync
             </p>
             <h3 className="font-display text-lg font-semibold text-[#292929]">
-              PDF Catalogue Extraction &amp; Gemini Auto-Populator
+              Upload Product PDF → Save to Storage &amp; Add Products to Web App
             </h3>
             <p className="text-[11px] text-[#292929]/60">
-              Local browser parsing up to {Math.round(MAX_LOCAL_PDF_BYTES / (1024 * 1024))} MB / 500
-              pages · Private Firebase Storage PDF archive up to{' '}
-              {Math.round(MAX_CLOUD_STORAGE_PDF_BYTES / (1024 * 1024))} MB.
+              Uploads PDF to Firebase Cloud Storage (up to{' '}
+              {Math.round(MAX_CLOUD_STORAGE_PDF_BYTES / (1024 * 1024))} MB), extracts designs with
+              Gemini AI, crops product images, and adds them directly into WALLDECOR99.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1141,8 +1351,13 @@ export function PdfExtractionWorkspace({
               value={selectedCatalogueId}
               onChange={(e) => setSelectedCatalogueId(e.target.value)}
               aria-label="Target Catalogue"
-              className="h-10 px-3 rounded-xl border border-[#E8E2D8] bg-[#FAF8F2] text-xs font-medium"
+              className="h-10 px-3 rounded-xl border border-[#E8E2D8] bg-[#FAF8F2] text-xs font-medium max-w-[230px]"
             >
+              {isSuperAdmin && onSaveCatalogue && (
+                <option value={AUTO_CREATE_CATALOGUE_OPTION}>
+                  + Auto-create catalogue from PDF
+                </option>
+              )}
               {catalogues.length === 0 && (
                 <option value="cat-studio-2026">2026 Studio Edition</option>
               )}
@@ -1154,7 +1369,7 @@ export function PdfExtractionWorkspace({
             </select>
             <label className="h-10 px-4 rounded-xl bg-[#292929] hover:bg-[#3D3D3D] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
               <Upload className="w-3.5 h-3.5 text-[#C5A574]" />
-              Upload Supplier PDF
+              Upload Product PDF
               <input
                 type="file"
                 accept="application/pdf,.pdf"
@@ -1169,9 +1384,43 @@ export function PdfExtractionWorkspace({
               className="h-10 px-3.5 rounded-xl bg-[#FAF8F2] border border-[#C5A574] text-[#292929] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#8C6D3F]" />
-              Load Sample Multi-Design PDF
+              Try Sample PDF
             </button>
           </div>
+        </div>
+
+        {/* 3-Step Visual Workflow Progress Bar */}
+        <div
+          aria-label="AI PDF Uploader 3-Step Workflow"
+          className="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
+        >
+          {threeStepStatus.map((step) => (
+            <div
+              key={step.stepNumber}
+              className={`rounded-2xl px-3.5 py-2.5 border transition-colors ${stagePillColor(
+                step.status
+              )}`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider">
+                  Step {step.stepNumber} · {step.title}
+                </span>
+                {step.status === 'active' && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                {step.status === 'done' && (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                )}
+                {step.status === 'warning' && (
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                )}
+                {step.status === 'error' && (
+                  <AlertCircle className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                )}
+              </div>
+              <p className="text-[11px] opacity-85 mt-0.5 truncate" title={step.summary}>
+                {step.summary}
+              </p>
+            </div>
+          ))}
         </div>
 
         {/* Independent Background Cloud Storage Status Banner (Honest Reporting) */}
@@ -1339,26 +1588,175 @@ export function PdfExtractionWorkspace({
           </button>
         </div>
       ) : !pdfDoc ? (
-        <div className="bg-white rounded-3xl p-10 border border-dashed border-[#C5A574] text-center space-y-3">
-          <FileText className="w-10 h-10 text-[#C5A574] mx-auto" />
-          <h4 className="font-display text-base font-semibold text-[#292929]">
-            Upload a Supplier PDF Catalogue or Try the Built-in Multi-Design Sample
-          </h4>
-          <p className="text-xs text-[#292929]/65 max-w-lg mx-auto">
-            Supports selectable-text and scanned/image-only supplier catalogues up to 500 pages with
-            instant Page 1 preview, lazy thumbnail windowing, Gemini multi-design extraction, and
-            precision manual cropping.
-          </p>
-          <div className="flex flex-wrap justify-center gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => void handleLoadSamplePdf()}
-              className="h-10 px-4 rounded-xl bg-[#292929] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-[#C5A574]" />
-              Open Sample 2-Page Lookbook PDF
-            </button>
+        <div className="space-y-4">
+          {/* Interactive Drag-and-Drop + Quick Pre-Upload Configuration */}
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDraggingPdf(true);
+            }}
+            onDragLeave={() => setIsDraggingPdf(false)}
+            onDrop={(e) => void handlePdfDrop(e)}
+            className={`bg-white rounded-3xl p-6 sm:p-8 border-2 border-dashed transition-colors space-y-5 ${
+              isDraggingPdf
+                ? 'border-[#8C6D3F] bg-[#FAF8F2]'
+                : 'border-[#C5A574]'
+            }`}
+          >
+            <div className="text-center space-y-2 max-w-xl mx-auto">
+              <div className="w-12 h-12 rounded-2xl bg-[#FAF8F2] border border-[#E8E2D8] flex items-center justify-center mx-auto">
+                <FileText className="w-6 h-6 text-[#8C6D3F]" />
+              </div>
+              <h4 className="font-display text-base sm:text-lg font-semibold text-[#292929]">
+                Drag &amp; Drop Your Product PDF Catalogue Here
+              </h4>
+              <p className="text-xs text-[#292929]/65">
+                Your PDF is automatically saved in Firebase Cloud Storage and scanned by Gemini AI
+                to extract product names, SKU codes, specs, and cropped photos directly into your
+                WALLDECOR99 web app.
+              </p>
+            </div>
+
+            {/* Quick Pre-Upload Setup Bar */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 rounded-2xl bg-[#FAF8F2] border border-[#E8E2D8] p-4 text-xs">
+              <div>
+                <label
+                  htmlFor="quick-pdf-category"
+                  className="block text-[11px] font-semibold text-[#292929]/75 mb-1"
+                >
+                  Product Category
+                </label>
+                <select
+                  id="quick-pdf-category"
+                  value={quickCategoryId}
+                  onChange={(e) => {
+                    setQuickCategoryId(e.target.value);
+                    setCategoryId(e.target.value);
+                  }}
+                  className="w-full h-9 px-2.5 rounded-xl border border-[#292929]/15 bg-white text-xs"
+                >
+                  {physicalCategories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="quick-pdf-price"
+                  className="block text-[11px] font-semibold text-[#292929]/75 mb-1"
+                >
+                  Default Price (₹, Optional)
+                </label>
+                <input
+                  id="quick-pdf-price"
+                  type="number"
+                  min={0}
+                  value={quickDefaultPrice}
+                  onChange={(e) => setQuickDefaultPrice(e.target.value)}
+                  placeholder="Blank = use PDF printed price"
+                  className="w-full h-9 px-2.5 rounded-xl border border-[#292929]/15 bg-white text-xs tabular-nums"
+                />
+              </div>
+
+              <label className="flex items-start gap-2 cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  checked={quickRightsConfirmed}
+                  onChange={(e) => setQuickRightsConfirmed(e.target.checked)}
+                  className="w-4 h-4 mt-0.5 accent-[#C5A574]"
+                />
+                <span className="text-[11px] leading-snug text-[#292929]/80">
+                  <strong className="text-[#292929]">Rights Confirmed:</strong> Publish extracted
+                  products live to web app.
+                </span>
+              </label>
+
+              <label className="flex items-start gap-2 cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  checked={autoExtractOnUpload}
+                  onChange={(e) => {
+                    setAutoExtractOnUpload(e.target.checked);
+                    setAutoAddProductsOnUpload(e.target.checked);
+                  }}
+                  className="w-4 h-4 mt-0.5 accent-[#C5A574]"
+                />
+                <span className="text-[11px] leading-snug text-[#292929]/80">
+                  <strong className="text-[#292929]">Auto AI Extract &amp; Add:</strong> Run Gemini
+                  AI immediately after PDF upload.
+                </span>
+              </label>
+            </div>
+
+            <div className="flex flex-wrap justify-center gap-2.5 pt-1">
+              <label className="h-11 px-5 rounded-xl bg-[#292929] hover:bg-[#3D3D3D] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer">
+                <Upload className="w-4 h-4 text-[#C5A574]" />
+                Choose Product PDF to Upload
+                <input
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  onChange={handleFileUpload}
+                  className="hidden"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => void handleLoadSamplePdf()}
+                className="h-11 px-4 rounded-xl bg-[#FAF8F2] border border-[#C5A574] hover:bg-[#EDE6DB] text-[#292929] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#8C6D3F]" />
+                Open Sample 2-Page Lookbook PDF
+              </button>
+            </div>
           </div>
+
+          {/* Cloud Storage PDF Archive Summary */}
+          {storedPdfCatalogues.length > 0 && (
+            <div className="bg-white rounded-3xl p-5 border border-[#E8E2D8] space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="font-display text-sm font-semibold text-[#292929] inline-flex items-center gap-2">
+                  <Cloud className="w-4 h-4 text-emerald-700" />
+                  Uploaded PDFs Saved in Cloud Storage ({storedPdfCatalogues.length})
+                </h4>
+                <span className="text-[11px] text-[#292929]/55">
+                  Private archive linked to Firestore catalogues
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {storedPdfCatalogues.slice(0, 6).map((cat) => (
+                  <div
+                    key={cat.id}
+                    className="rounded-2xl bg-[#FAF8F2] border border-[#E8E2D8] p-3 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[#292929] truncate">{cat.title}</p>
+                      <p className="text-[10px] text-[#292929]/60 truncate">
+                        {cat.pageCount ? `${cat.pageCount} pages` : 'PDF linked'}
+                        {typeof cat.productCount === 'number' && cat.productCount > 0
+                          ? ` · ${cat.productCount} products`
+                          : ''}
+                      </p>
+                      {cat.sourcePdfStoragePath && (
+                        <p className="text-[10px] text-emerald-800 truncate mt-0.5">
+                          {cat.sourcePdfStoragePath}
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCatalogueId(cat.id)}
+                      className="px-2.5 py-1 rounded-lg bg-white border border-[#E8E2D8] hover:border-[#C5A574] text-[11px] font-semibold text-[#292929] shrink-0 cursor-pointer"
+                    >
+                      Select
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       ) : (
         <div className="space-y-4">
@@ -1367,7 +1765,12 @@ export function PdfExtractionWorkspace({
             totalPages={totalPages}
             pdfFileName={pdfFileName}
             activeCatalogue={activeCatalogue}
-            selectedCatalogueId={selectedCatalogueId}
+            selectedCatalogueId={effectiveCatalogueId}
+            defaultCategoryId={quickCategoryId || categoryId}
+            initialDefaultPrice={quickDefaultPrice}
+            initialRightsConfirmed={quickRightsConfirmed}
+            initialAutoPublish={autoAddProductsOnUpload}
+            autoExtractTrigger={autoExtractTrigger}
             categories={categories}
             existingProducts={existingProducts}
             selectedPageNumbers={selectedPageNumbers}
@@ -1381,12 +1784,27 @@ export function PdfExtractionWorkspace({
             }}
             onApplyGeminiCrops={(boxes) => void handleApplyGeminiCrops(boxes)}
             onSyncComplete={(res) => {
+              const nextPublished = sessionPublishedCount + res.publishedProducts.length;
+              const nextDrafts = sessionDraftCount + res.savedDrafts.length;
+              setSessionPublishedCount(nextPublished);
+              setSessionDraftCount(nextDrafts);
+              if (res.publishedProducts.length > 0 && activeStoragePathRef.current) {
+                void persistCatalogueMetadata({
+                  catId: effectiveCatalogueId,
+                  fileName: pdfFileName,
+                  storagePath: activeStoragePathRef.current,
+                  pageCount: totalPages,
+                  productCount: nextPublished,
+                });
+              }
               if (onBatchSyncComplete) {
                 onBatchSyncComplete(res);
               } else {
                 res.savedDrafts.forEach((d) => onDraftSaved(d));
               }
             }}
+            onOpenProducts={onOpenProducts}
+            onOpenStorefront={onOpenStorefront}
             onToast={onToast}
           />
 

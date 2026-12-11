@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import {
   AlertCircle,
@@ -84,6 +84,11 @@ interface GeminiPdfAutoParserPanelProps {
   pdfFileName: string;
   activeCatalogue?: CatalogueDocument;
   selectedCatalogueId: string;
+  defaultCategoryId?: string;
+  initialDefaultPrice?: string;
+  initialRightsConfirmed?: boolean;
+  initialAutoPublish?: boolean;
+  autoExtractTrigger?: { runId: number; pages: number[]; autoPublish: boolean } | null;
   categories: Category[];
   existingProducts: Product[];
   selectedPageNumbers: number[];
@@ -98,6 +103,8 @@ interface GeminiPdfAutoParserPanelProps {
     savedDrafts: ProductDraftRecord[];
     importJob?: ImportJobRecord;
   }) => void;
+  onOpenProducts?: () => void;
+  onOpenStorefront?: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -107,6 +114,11 @@ export function GeminiPdfAutoParserPanel({
   pdfFileName,
   activeCatalogue,
   selectedCatalogueId,
+  defaultCategoryId,
+  initialDefaultPrice = '',
+  initialRightsConfirmed = false,
+  initialAutoPublish = false,
+  autoExtractTrigger = null,
   categories,
   existingProducts,
   selectedPageNumbers,
@@ -117,6 +129,8 @@ export function GeminiPdfAutoParserPanel({
   onJumpToPage,
   onApplyGeminiCrops,
   onSyncComplete,
+  onOpenProducts,
+  onOpenStorefront,
   onToast,
 }: GeminiPdfAutoParserPanelProps) {
   const physicalCategories = useMemo(
@@ -126,9 +140,9 @@ export function GeminiPdfAutoParserPanel({
 
   const [stagedItems, setStagedItems] = useState<StagedGeminiProduct[]>([]);
   // Never pre-fill a fabricated fallback price — leave empty unless admin explicitly supplies one
-  const [defaultSellingPrice, setDefaultSellingPrice] = useState<string>('');
-  const [rightsConfirmed, setRightsConfirmed] = useState<boolean>(false);
-  const [autoPopulateAfterParse, setAutoPopulateAfterParse] = useState<boolean>(false);
+  const [defaultSellingPrice, setDefaultSellingPrice] = useState<string>(initialDefaultPrice);
+  const [rightsConfirmed, setRightsConfirmed] = useState<boolean>(initialRightsConfirmed);
+  const [autoPopulateAfterParse, setAutoPopulateAfterParse] = useState<boolean>(initialAutoPublish);
   const [customRangeInput, setCustomRangeInput] = useState<string>(
     totalPages > 10 ? '1-10' : `1-${Math.max(1, totalPages)}`
   );
@@ -139,10 +153,28 @@ export function GeminiPdfAutoParserPanel({
   const [progressPct, setProgressPct] = useState(0);
   const [errorBanner, setErrorBanner] = useState('');
   const [lastRunSummary, setLastRunSummary] = useState('');
+  const [lastPublishedCount, setLastPublishedCount] = useState(0);
   const [failedPages, setFailedPages] = useState<number[]>([]);
 
   const parseAbortRef = useRef<AbortController | null>(null);
   const syncAbortRef = useRef<AbortController | null>(null);
+  const lastTriggeredRunIdRef = useRef<number>(0);
+
+  useEffect(() => {
+    setCustomRangeInput(totalPages > 10 ? '1-10' : `1-${Math.max(1, totalPages)}`);
+  }, [totalPages]);
+
+  useEffect(() => {
+    setDefaultSellingPrice(initialDefaultPrice);
+  }, [initialDefaultPrice]);
+
+  useEffect(() => {
+    setRightsConfirmed(initialRightsConfirmed);
+  }, [initialRightsConfirmed]);
+
+  useEffect(() => {
+    setAutoPopulateAfterParse(initialAutoPublish);
+  }, [initialAutoPublish]);
 
   const parsedCustomRange = useMemo(
     () => parseFlexiblePageSelection(customRangeInput, totalPages),
@@ -499,6 +531,7 @@ export function GeminiPdfAutoParserPanel({
         savedDrafts: chunkRes.savedDrafts,
         importJob: chunkRes.job,
       });
+      setLastPublishedCount((prev) => prev + publishedProducts.length);
       onToast(summary);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
@@ -518,7 +551,7 @@ export function GeminiPdfAutoParserPanel({
     }
   };
 
-  const handleRunGeminiParse = async (pageNumbers: number[]) => {
+  const handleRunGeminiParse = async (pageNumbers: number[], forceAutoPublish?: boolean) => {
     if (pageNumbers.length === 0) {
       onToast('Select at least one PDF page or valid page range to parse.');
       return;
@@ -601,11 +634,22 @@ export function GeminiPdfAutoParserPanel({
             percent: Math.round(((idx + 0.55) / pageNumbers.length) * 100),
           });
 
+          const effectiveCatalogue: CatalogueDocument | undefined =
+            activeCatalogue ||
+            (defaultCategoryId
+              ? {
+                  id: selectedCatalogueId,
+                  title: pdfFileName.replace(/\.pdf$/i, '') || 'Uploaded PDF Catalogue',
+                  categoryId: defaultCategoryId,
+                  published: false,
+                }
+              : undefined);
+
           const result = await parsePdfPageViaServer({
             pageNumber: pageNum,
             imageDataUrl: dataUrl,
             pageText: textInfo.text,
-            catalogue: activeCatalogue,
+            catalogue: effectiveCatalogue,
             signal: controller.signal,
             timeoutMs: 45_000,
           });
@@ -739,8 +783,11 @@ export function GeminiPdfAutoParserPanel({
         setLastRunSummary(msg);
         onToast(msg);
 
-        if (autoPopulateAfterParse) {
-          await populateFirestore(newlyExtracted, true);
+        const shouldAutoSync = forceAutoPublish ?? autoPopulateAfterParse;
+        if (shouldAutoSync) {
+          // If publishing rights are confirmed, auto-publish priced products directly to the web app;
+          // otherwise save cleanly as drafts so extracted products are preserved in Firestore.
+          await populateFirestore(newlyExtracted, Boolean(rightsConfirmed));
         }
       }
     } catch (err) {
@@ -761,6 +808,14 @@ export function GeminiPdfAutoParserPanel({
       setParsing(false);
     }
   };
+
+  // Automatically start Gemini extraction when a newly uploaded PDF triggers auto-extract mode
+  useEffect(() => {
+    if (!autoExtractTrigger || autoExtractTrigger.pages.length === 0) return;
+    if (lastTriggeredRunIdRef.current === autoExtractTrigger.runId) return;
+    lastTriggeredRunIdRef.current = autoExtractTrigger.runId;
+    void handleRunGeminiParse(autoExtractTrigger.pages, autoExtractTrigger.autoPublish);
+  }, [autoExtractTrigger]);
 
   const pendingIncludedItems = stagedItems.filter(
     (it) => it.included && (it.status === 'staged' || it.status === 'error')
@@ -949,11 +1004,35 @@ export function GeminiPdfAutoParserPanel({
         </div>
       )}
 
-      {/* Success Summary Banner */}
+      {/* Success Summary Banner + Quick Storefront / Product Links */}
       {lastRunSummary && !errorBanner && !parsing && !populating && (
-        <div className="rounded-2xl bg-emerald-50/80 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-900 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-700" />
-          <span>{lastRunSummary}</span>
+        <div className="rounded-2xl bg-emerald-50/80 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-900 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-700" />
+            <span>{lastRunSummary}</span>
+          </div>
+          {lastPublishedCount > 0 && (onOpenProducts || onOpenStorefront) && (
+            <div className="flex items-center gap-1.5 shrink-0">
+              {onOpenProducts && (
+                <button
+                  type="button"
+                  onClick={onOpenProducts}
+                  className="h-8 px-3 rounded-lg bg-white border border-emerald-300 hover:bg-emerald-100 text-emerald-900 text-[11px] font-semibold cursor-pointer"
+                >
+                  View in Product Manager
+                </button>
+              )}
+              {onOpenStorefront && (
+                <button
+                  type="button"
+                  onClick={onOpenStorefront}
+                  className="h-8 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold cursor-pointer"
+                >
+                  Open Web App Storefront
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
 

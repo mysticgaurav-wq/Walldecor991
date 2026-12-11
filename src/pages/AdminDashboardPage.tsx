@@ -32,6 +32,7 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Upload,
   UserCog,
@@ -66,6 +67,7 @@ import {
 import { formatCurrency } from '../utils/materialCalculator';
 import { ProductFormModal } from '../components/admin/ProductFormModal';
 import { CatalogueManagementHub } from '../components/admin/CatalogueManagementHub';
+import { PdfExtractionWorkspace } from '../components/admin/PdfExtractionWorkspace';
 import { SupplierManager } from '../components/admin/SupplierManager';
 import {
   CatalogueDashboardStats,
@@ -87,6 +89,7 @@ interface AdminNavItem {
 
 const ADMIN_NAV: AdminNavItem[] = [
   { id: 'overview', label: 'Dashboard Overview', icon: LayoutDashboard },
+  { id: 'pdf-import', label: 'AI PDF Uploader', icon: Sparkles },
   { id: 'catalogue-hub', label: 'Catalogue Management', icon: Upload },
   { id: 'suppliers', label: 'Private Suppliers', icon: Lock, superAdminOnly: true },
   { id: 'products', label: 'Product Management', icon: Package },
@@ -586,6 +589,15 @@ export function AdminDashboardPage() {
             </button>
             <button
               type="button"
+              onClick={() => setAdminSection('pdf-import')}
+              className="h-10 px-3.5 rounded-xl bg-[#FAF8F2] border border-[#C5A574] hover:bg-[#EDE6DB] text-[#292929] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <Sparkles className="w-4 h-4 text-[#8C6D3F]" />
+              <span className="hidden sm:inline">AI PDF Uploader</span>
+              <span className="sm:hidden">AI PDF</span>
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 setEditingProduct(null);
                 setProductModalOpen(true);
@@ -599,10 +611,42 @@ export function AdminDashboardPage() {
         </header>
 
         <div className="flex-1 p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto space-y-6">
+          {/* 0A. DEDICATED AI PDF PRODUCT UPLOADER (Storage + Gemini AI + Instant Web App Sync) */}
+          {adminSection === 'pdf-import' && authUser && (
+            <PdfExtractionWorkspace
+              catalogues={catalogues}
+              categories={categories}
+              existingProducts={products}
+              actor={{
+                uid: authUser.uid,
+                email: authUser.email || 'admin@walldecor99.com',
+                role: isSuperAdmin ? 'super_admin' : 'staff',
+              }}
+              isSuperAdmin={isSuperAdmin}
+              onSaveCatalogue={async (catDoc) => {
+                await saveCatalogueDoc(catDoc);
+                await loadCatalogueModuleData();
+              }}
+              onDraftSaved={(draft) => setProductDrafts((prev) => [draft, ...prev])}
+              onBatchSyncComplete={({ publishedProducts, savedDrafts, importJob }) => {
+                if (importJob) setImportJobs((prev) => [importJob, ...prev]);
+                if (savedDrafts.length > 0) setProductDrafts((prev) => [...savedDrafts, ...prev]);
+                if (publishedProducts.length > 0) {
+                  publishedProducts.forEach((p) => upsertProductInState(p));
+                  void refreshAdminOps();
+                  void loadCatalogueModuleData();
+                }
+              }}
+              onOpenProducts={() => setAdminSection('products')}
+              onOpenStorefront={() => navigate('products')}
+              onToast={showToast}
+            />
+          )}
+
           {/* 0. ADVANCED CATALOGUE MANAGEMENT & BULK IMPORT HUB */}
-          {(adminSection === 'catalogue-hub' || adminSection === 'pdf-import') && authUser && (
+          {adminSection === 'catalogue-hub' && authUser && (
             <CatalogueManagementHub
-              initialTab={adminSection === 'pdf-import' ? 'pdf-import' : 'all-catalogues'}
+              initialTab="all-catalogues"
               catalogues={catalogues}
               products={products}
               categories={categories}
@@ -786,10 +830,20 @@ export function AdminDashboardPage() {
                       Authenticated as: <strong className="text-[#292929]">{userRole}</strong> ({authUser?.email})
                     </li>
                     <li className="flex items-center gap-2">
-                      <Lock className="w-4 h-4 text-[#8C6D3F] shrink-0" />
-                      Cloud Storage: Prepared (requires Blaze billing approval before live bucket writes)
+                      <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                      Cloud Storage: Provisioned (<strong className="text-[#292929]">{FIREBASE_META.storageBucket}</strong>)
                     </li>
                   </ul>
+                  <div className="pt-2 border-t border-[#EDE6DB]">
+                    <button
+                      type="button"
+                      onClick={() => setAdminSection('pdf-import')}
+                      className="w-full h-10 px-4 rounded-xl bg-[#292929] hover:bg-[#3D3D3D] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <Sparkles className="w-4 h-4 text-[#C5A574]" />
+                      Open AI PDF Product Uploader (PDF → Storage + Auto-Add Products)
+                    </button>
+                  </div>
                 </section>
               </div>
             </div>

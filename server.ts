@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AuthorizedActor } from './server/firebaseAuthz.ts';
@@ -25,10 +26,22 @@ const APP_ROOT =
     ? path.resolve(__dirname, '..')
     : __dirname;
 const PORT = Number(process.env.PORT || 3000);
-const IS_PROD = process.env.NODE_ENV === 'production';
+const IS_PROD =
+  process.env.NODE_ENV === 'production' || path.basename(__dirname) === 'dist-server';
 
-const EXTRACTED_IMAGES_DIR = path.resolve(APP_ROOT, 'public', 'images', 'extracted');
-fs.mkdirSync(EXTRACTED_IMAGES_DIR, { recursive: true });
+function resolveWritableExtractedDir(): string {
+  const preferred = path.resolve(APP_ROOT, 'public', 'images', 'extracted');
+  try {
+    fs.mkdirSync(preferred, { recursive: true });
+    return preferred;
+  } catch {
+    const fallback = path.join(os.tmpdir(), 'walldecor99-extracted');
+    fs.mkdirSync(fallback, { recursive: true });
+    return fallback;
+  }
+}
+
+const EXTRACTED_IMAGES_DIR = resolveWritableExtractedDir();
 
 const geminiRateLimiter = createSlidingWindowRateLimiter({
   maxRequests: 30,
@@ -329,9 +342,15 @@ export class ErrorOverlay extends HTMLElement {}
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`WALLDECOR99 server listening on http://0.0.0.0:${PORT} (${IS_PROD ? 'production' : 'development'})`);
   });
+
+  const shutdown = () => {
+    server.close(() => process.exit(0));
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
 }
 
 startServer().catch((err) => {
