@@ -336,6 +336,17 @@ export async function persistExtractedImageAsset(params: {
   }
 }
 
+function normalizeDraftCategoryId(raw: string | undefined): string {
+  const s = (raw || '').trim().toLowerCase();
+  if (s === 'green-walls' || s.includes('green wall') || s.includes('vertical garden')) {
+    return 'artificial-plants-green-walls';
+  }
+  if (s === 'ceiling' || s.includes('ceiling') || s.includes('moulding') || s.includes('cornice')) {
+    return 'ceiling-mouldings';
+  }
+  return s || 'wallpaper';
+}
+
 /**
  * Converts an approved Gemini-extracted product + hosted asset URLs into a schema-valid ProductDraftRecord.
  * Preserves extracted facts honestly without inventing missing prices, MRP, SKUs, or specifications.
@@ -387,7 +398,7 @@ export function buildDraftRecordFromGeminiExtraction(params: {
     supplierSku: item.supplierSku.trim().toUpperCase() || undefined,
     name: item.name.trim(),
     nameHi: item.nameHi.trim() || item.name.trim(),
-    categoryId: item.categoryId,
+    categoryId: normalizeDraftCategoryId(item.categoryId),
     subcategory: item.subcategory,
     brand: item.brand,
     collection: item.collection,

@@ -129,7 +129,7 @@ service cloud.firestore {
     }
 
     function isNullableRng(v, hi) {
-      return v == null || (v >= 0 && v <= hi);
+      return v == null || (v is number && v >= 0 && v <= hi);
     }
 
     // Newline-safe O(1) allowlist key check for large maps (products, attributes, productDrafts)
@@ -143,7 +143,7 @@ service cloud.firestore {
     // Newline-safe single-pass URL list validator:
     // - l.join('\n') enforces every element is a string
     // - replace('[^\n]+', '').size() == l.size() - 1 proves zero embedded '\n' in any element
-    // - !matches('[\s\S]*[^\n]{601}[\s\S]*') enforces every individual URL <= 600 chars
+    // - j.size() <= 600 short-circuits the 601-char check when total joined length fits in 600 chars
     // - anchored per-line match allows only '', https://..., or /[^/]... with no '\r'
     function isSafeUrlList(l) {
       let j = l.join('\n');
@@ -211,38 +211,51 @@ service cloud.firestore {
         (listVal.size() == 0 || isSafeJoinedStrings(listVal.join('\n'), listVal.size(), maxLen * (maxItemLen + 1)));
     }
 
-    function colorImg(m, ck) {
-      let k = m.keys();
-      return !k.hasOnly(ck) ? 'javascript:bad' :
-        k.size() == 3
-          ? ((m.name + '\n' + m.hex).matches('^.{1,60}\\n.{0,20}$') ? m.image : 'javascript:bad')
-          : ((m.name + '\n' + m.get('hex', '')).matches('^.{1,60}\\n.{0,20}$') ? m.get('image', '') : 'javascript:bad');
+    function cRow(m, ck) {
+      return m.keys().hasOnly(ck)
+        ? [m.name, m.get('hex', ''), m.get('image', '')].join('\t')
+        : '\n';
     }
 
     function colorTail4(l, i, rem, ck) {
-      return rem == 4 ? [colorImg(l[i], ck), colorImg(l[i + 1], ck), colorImg(l[i + 2], ck), colorImg(l[i + 3], ck)] :
-        rem == 1 ? [colorImg(l[i], ck)] :
-        rem == 2 ? [colorImg(l[i], ck), colorImg(l[i + 1], ck)] :
-        [colorImg(l[i], ck), colorImg(l[i + 1], ck), colorImg(l[i + 2], ck)];
+      return rem == 4 ? [cRow(l[i], ck), cRow(l[i + 1], ck), cRow(l[i + 2], ck), cRow(l[i + 3], ck)] :
+        rem == 1 ? [cRow(l[i], ck)] :
+        rem == 2 ? [cRow(l[i], ck), cRow(l[i + 1], ck)] :
+        [cRow(l[i], ck), cRow(l[i + 1], ck), cRow(l[i + 2], ck)];
     }
 
-    function extractColorUrls(l) {
+    function extractColorRows(l) {
       let n = l is list ? l.size() : -1;
       let ck = ['name', 'hex', 'image'];
       return n == 0 ? [] :
-        n == 4 ? [colorImg(l[0], ck), colorImg(l[1], ck), colorImg(l[2], ck), colorImg(l[3], ck)] :
-        n == 1 ? [colorImg(l[0], ck)] :
-        n == 2 ? [colorImg(l[0], ck), colorImg(l[1], ck)] :
-        n == 3 ? [colorImg(l[0], ck), colorImg(l[1], ck), colorImg(l[2], ck)] :
-        n < 0 ? ['javascript:bad'] :
-        n <= 8 ? [colorImg(l[0], ck), colorImg(l[1], ck), colorImg(l[2], ck), colorImg(l[3], ck)].concat(colorTail4(l, 4, n - 4, ck)) :
-        n <= 12 ? [colorImg(l[0], ck), colorImg(l[1], ck), colorImg(l[2], ck), colorImg(l[3], ck), colorImg(l[4], ck), colorImg(l[5], ck), colorImg(l[6], ck), colorImg(l[7], ck)].concat(colorTail4(l, 8, n - 8, ck)) :
-        ['javascript:bad'];
+        n == 1 ? [cRow(l[0], ck)] :
+        n == 4 ? [cRow(l[0], ck), cRow(l[1], ck), cRow(l[2], ck), cRow(l[3], ck)] :
+        n == 2 ? [cRow(l[0], ck), cRow(l[1], ck)] :
+        n == 3 ? [cRow(l[0], ck), cRow(l[1], ck), cRow(l[2], ck)] :
+        n < 0 ? ['\n'] :
+        n <= 8 ? [cRow(l[0], ck), cRow(l[1], ck), cRow(l[2], ck), cRow(l[3], ck)].concat(colorTail4(l, 4, n - 4, ck)) :
+        n == 12 ? [cRow(l[0], ck), cRow(l[1], ck), cRow(l[2], ck), cRow(l[3], ck), cRow(l[4], ck), cRow(l[5], ck), cRow(l[6], ck), cRow(l[7], ck), cRow(l[8], ck), cRow(l[9], ck), cRow(l[10], ck), cRow(l[11], ck)] :
+        n < 12 ? [cRow(l[0], ck), cRow(l[1], ck), cRow(l[2], ck), cRow(l[3], ck), cRow(l[4], ck), cRow(l[5], ck), cRow(l[6], ck), cRow(l[7], ck)].concat(colorTail4(l, 8, n - 8, ck)) :
+        ['\n'];
+    }
+
+    function isSafeColorRows(rows) {
+      let j = rows.join('\n');
+      return j.replace('[^\\n]+', '').size() == rows.size() - 1 &&
+        !j.matches('[\\s\\S]*[^\\n\\t]{601}[\\s\\S]*') &&
+        (j + '\n').matches('^([^\\r\\n\\t]{1,60}\\t[^\\r\\n\\t]{0,20}\\t(|https://[^\\r\\n\\t]+|/[^/\\r\\n\\t][^\\r\\n\\t]*)\\n)+$');
+    }
+
+    function isSafeProductMedia(all) {
+      let j = all.join('\n');
+      return j.replace('[^\\r\\n]+', '').size() == all.size() &&
+        !j.matches('[\\s\\S]*[^\\r\\n\\t]{601}[\\s\\S]*') &&
+        (j + '\n').matches('^((|https://[^\\r\\n\\t]+|/[^/\\r\\n\\t][^\\r\\n\\t]*)\\n)+\\r\\n([^\\r\\n\\t]{1,60}\\t[^\\r\\n\\t]{0,20}\\t(|https://[^\\r\\n\\t]+|/[^/\\r\\n\\t][^\\r\\n\\t]*)\\n)+$');
     }
 
     function isValidColorList12(listVal) {
-      let urls = extractColorUrls(listVal);
-      return urls.size() == 0 || isSafeUrlList(urls);
+      let rows = extractColorRows(listVal);
+      return rows.size() == 0 || isSafeColorRows(rows);
     }
 
     function isStringList(listVal, maxLen, maxItemLen) {
@@ -265,16 +278,18 @@ service cloud.firestore {
 
     function isValidCropCoordinates(m) {
       let n = m.size();
-      return n == 0 || (
-        m.keys().hasOnly(['x', 'y', 'width', 'height', 'ymin', 'xmin', 'ymax', 'xmax']) && (
-          n == 8
-            ? ([
-                string(-m.x), string(-m.y), string(-m.width), string(-m.height),
-                string(-m.ymin), string(-m.xmin), string(-m.ymax), string(-m.xmax)
-              ].join('\n') + '\n').matches('^((-?0(\\.0+)?|-10000(\\.0+)?|-[0-9]{1,4}(\\.[0-9]+)?|-[1-9](\\.[0-9]+)?[eE]-[0-9]+)\\n){8}$')
-            : (n == 4 ? isCrop4(m.values()) :
-              n < 4 ? isCropRem3(m.values(), 0, n) :
-              (isCrop4(m.values()) && isCropRem3(m.values(), 4, n - 4)))
+      return m is map && (
+        n == 0 || (
+          m.keys().hasOnly(['x', 'y', 'width', 'height', 'ymin', 'xmin', 'ymax', 'xmax']) && (
+            n == 8
+              ? ([
+                  string(-m.x), string(-m.y), string(-m.width), string(-m.height),
+                  string(-m.ymin), string(-m.xmin), string(-m.ymax), string(-m.xmax)
+                ].join('\n') + '\n').matches('^((-?0(\\.0+)?|-10000(\\.0+)?|-[0-9]{1,4}(\\.[0-9]+)?|-[1-9](\\.[0-9]+)?[eE]-[0-9]+)\\n){8}$')
+              : (n == 4 ? isCrop4(m.values()) :
+                n < 4 ? isCropRem3(m.values(), 0, n) :
+                (isCrop4(m.values()) && isCropRem3(m.values(), 4, n - 4)))
+          )
         )
       );
     }
@@ -286,7 +301,9 @@ service cloud.firestore {
           'original', 'thumbnail', 'preview', 'lifestyle',
           'texture', 'closeup', 'installation', 'textureApprovedForVisualizer'
         ]) &&
-        urls.size() == k.size() - ('textureApprovedForVisualizer' in m ? 1 : 0))
+        (('textureApprovedForVisualizer' in m)
+          ? (m.textureApprovedForVisualizer is bool && urls.size() == k.size() - 1)
+          : urls.size() == k.size()))
         ? urls : ['javascript:bad'];
     }
 
@@ -306,15 +323,16 @@ service cloud.firestore {
     function attrList25(v) {
       let n = v.size();
       return n == 0 ? [] :
+        n == 2 ? [string(v[0]), string(v[1])] :
         n == 4 ? [string(v[0]), string(v[1]), string(v[2]), string(v[3])] :
         n == 1 ? [string(v[0])] :
-        n == 2 ? [string(v[0]), string(v[1])] :
         n == 3 ? [string(v[0]), string(v[1]), string(v[2])] :
         n == 5 ? [string(v[0]), string(v[1]), string(v[2]), string(v[3]), string(v[4])] :
         n <= 10 ? [string(v[0]), string(v[1]), string(v[2]), string(v[3]), string(v[4])].concat(attrSlice5(v, 5, n - 5)) :
-        n <= 15 ? attrSlice5(v, 0, 5).concat(attrSlice5(v, 5, 5)).concat(attrSlice5(v, 10, n - 10)) :
-        n <= 20 ? attrSlice5(v, 0, 5).concat(attrSlice5(v, 5, 5)).concat(attrSlice5(v, 10, 5)).concat(attrSlice5(v, 15, n - 15)) :
-        attrSlice5(v, 0, 5).concat(attrSlice5(v, 5, 5)).concat(attrSlice5(v, 10, 5)).concat(attrSlice5(v, 15, 5)).concat(attrSlice5(v, 20, n - 20));
+        n <= 15 ? [string(v[0]), string(v[1]), string(v[2]), string(v[3]), string(v[4]), string(v[5]), string(v[6]), string(v[7]), string(v[8]), string(v[9])].concat(attrSlice5(v, 10, n - 10)) :
+        n <= 20 ? [string(v[0]), string(v[1]), string(v[2]), string(v[3]), string(v[4]), string(v[5]), string(v[6]), string(v[7]), string(v[8]), string(v[9]), string(v[10]), string(v[11]), string(v[12]), string(v[13]), string(v[14])].concat(attrSlice5(v, 15, n - 15)) :
+        n == 25 ? [string(v[0]), string(v[1]), string(v[2]), string(v[3]), string(v[4]), string(v[5]), string(v[6]), string(v[7]), string(v[8]), string(v[9]), string(v[10]), string(v[11]), string(v[12]), string(v[13]), string(v[14]), string(v[15]), string(v[16]), string(v[17]), string(v[18]), string(v[19]), string(v[20]), string(v[21]), string(v[22]), string(v[23]), string(v[24])] :
+        [string(v[0]), string(v[1]), string(v[2]), string(v[3]), string(v[4]), string(v[5]), string(v[6]), string(v[7]), string(v[8]), string(v[9]), string(v[10]), string(v[11]), string(v[12]), string(v[13]), string(v[14]), string(v[15]), string(v[16]), string(v[17]), string(v[18]), string(v[19])].concat(attrSlice5(v, 20, n - 20));
     }
 
     function extractAttrStrings(m) {
@@ -379,6 +397,7 @@ service cloud.firestore {
     // Fast path when all 54 allowlisted keys are present (proven by keysMatchOnly + n == 54):
     // eliminates 38 d.get() map lookups while enforcing identical strict validation.
     function isValidProductAll54(d, cols, attrs, crop, gal) {
+      let cr = extractColorRows(cols);
       return [
           d.categoryId, d.code, d.skuLower, d.name,
           d.nameLower, d.material, d.unit, d.availability, d.nameHi
@@ -394,9 +413,9 @@ service cloud.firestore {
         (d.description + '').size() <= 2000 &&
         (d.installationInfo + '').size() <= 1500 &&
         d.images.size() <= 10 &&
-        isSafeUrlList(d.images.concat([
-          d.mainImage, d.thumbnailImage, d.visualizerTextureImage
-        ]).concat(extractGalleryUrls(gal)).concat(extractColorUrls(cols))) &&
+        (cr.size() == 0
+          ? isSafeUrlList(d.images.concat([d.mainImage, d.thumbnailImage, d.visualizerTextureImage]).concat(extractGalleryUrls(gal)))
+          : isSafeProductMedia(d.images.concat([d.mainImage, d.thumbnailImage, d.visualizerTextureImage]).concat(extractGalleryUrls(gal)).concat(['\r']).concat(cr))) &&
         d.styleTags.size() <= 12 && d.rooms.size() <= 10 && d.searchKeywords.size() <= 30 &&
         isSafeTagList([
           d.subcategoryId, d.subcategory, d.brand, d.collection, d.catalogueName,
@@ -411,6 +430,7 @@ service cloud.firestore {
       let st = d.get('styleTags', []);
       let rm = d.get('rooms', []);
       let kw = d.get('searchKeywords', []);
+      let cr = extractColorRows(cols);
       return [
           d.categoryId, d.code, d.skuLower, d.name,
           d.nameLower, d.material, d.unit, d.availability, d.get('nameHi', '')
@@ -427,11 +447,9 @@ service cloud.firestore {
         (d.get('description', '') + '').size() <= 2000 &&
         (d.get('installationInfo', '') + '').size() <= 1500 &&
         imgs.size() <= 10 &&
-        isSafeUrlList(imgs.concat([
-          d.get('mainImage', ''),
-          d.get('thumbnailImage', ''),
-          d.get('visualizerTextureImage', '')
-        ]).concat(extractGalleryUrls(gal)).concat(extractColorUrls(cols))) &&
+        (cr.size() == 0
+          ? isSafeUrlList(imgs.concat([d.get('mainImage', ''), d.get('thumbnailImage', ''), d.get('visualizerTextureImage', '')]).concat(extractGalleryUrls(gal)))
+          : isSafeProductMedia(imgs.concat([d.get('mainImage', ''), d.get('thumbnailImage', ''), d.get('visualizerTextureImage', '')]).concat(extractGalleryUrls(gal)).concat(['\r']).concat(cr))) &&
         st.size() <= 12 && rm.size() <= 10 && kw.size() <= 30 &&
         isSafeTagList([
           d.get('subcategoryId', ''), d.get('subcategory', ''),

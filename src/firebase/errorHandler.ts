@@ -78,9 +78,21 @@ export function clampString(val: string | undefined | null, maxLen: number): str
   return String(val).trim().slice(0, maxLen);
 }
 
+/**
+ * Clamps a single-line Firestore field while collapsing embedded newlines/tabs/CRs
+ * so PDF-extracted text never violates firestore.rules newline-delimited validators.
+ */
+export function clampSingleLine(val: string | undefined | null, maxLen: number): string {
+  if (!val) return '';
+  return String(val)
+    .replace(/[\r\n\t]+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
 export function sanitizeSafeUrl(url: string | undefined | null, maxLen = 600): string {
   const trimmed = clampString(url, maxLen);
-  if (!trimmed) return '';
+  if (!trimmed || /[\r\n\t]/.test(trimmed)) return '';
   const lower = trimmed.toLowerCase();
   // Enforce security rule invariant: block unsafe schemes and allow only https:// or root-relative / paths
   if (
@@ -99,6 +111,83 @@ export function sanitizeSafeUrl(url: string | undefined | null, maxLen = 600): s
   }
   return trimmed;
 }
+
+const ALLOWED_MEDIA_GALLERY_URL_KEYS = new Set([
+  'thumbnail',
+  'original',
+  'preview',
+  'lifestyle',
+  'texture',
+  'closeup',
+  'installation',
+]);
+
+/**
+ * Sanitizes a product/draft mediaGallery map to strictly match firestore.rules extractGalleryUrls():
+ * only the 7 allowlisted URL keys (https:// or /...) and boolean textureApprovedForVisualizer.
+ */
+export function sanitizeMediaGallery(
+  gallery: Record<string, unknown> | undefined | null
+): Record<string, string | boolean> | undefined {
+  if (!gallery || typeof gallery !== 'object') return undefined;
+  const clean: Record<string, string | boolean> = {};
+  for (const [k, v] of Object.entries(gallery)) {
+    if (k === 'textureApprovedForVisualizer') {
+      if (typeof v === 'boolean') clean[k] = v;
+      continue;
+    }
+    if (ALLOWED_MEDIA_GALLERY_URL_KEYS.has(k) && typeof v === 'string') {
+      const safe = sanitizeSafeUrl(v, 600);
+      if (safe) clean[k] = safe;
+    }
+  }
+  return Object.keys(clean).length > 0 ? clean : undefined;
+}
+
+/**
+ * Sanitizes PDF crop coordinates to strictly match firestore.rules isValidCropCoordinates():
+ * allowlisted finite numbers in 0..10000 with width > 0 and height > 0.
+ */
+export function sanitizeCropCoordinates(
+  crop:
+    | {
+        x?: unknown;
+        y?: unknown;
+        width?: unknown;
+        height?: unknown;
+        pageWidth?: unknown;
+        pageHeight?: unknown;
+      }
+    | undefined
+    | null
+): { x: number; y: number; width: number; height: number; pageWidth?: number; pageHeight?: number } | undefined {
+  if (!crop || typeof crop !== 'object') return undefined;
+  const toBounded = (val: unknown): number | null => {
+    if (typeof val !== 'number' || !Number.isFinite(val)) return null;
+    return Math.max(0, Math.min(10000, Math.round(val * 100) / 100));
+  };
+  const x = toBounded(crop.x);
+  const y = toBounded(crop.y);
+  const width = toBounded(crop.width);
+  const height = toBounded(crop.height);
+  if (x === null || y === null || width === null || height === null || width <= 0 || height <= 0) {
+    return undefined;
+  }
+  const result: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    pageWidth?: number;
+    pageHeight?: number;
+  } = { x, y, width, height };
+  const pw = toBounded(crop.pageWidth);
+  const ph = toBounded(crop.pageHeight);
+  if (pw !== null && pw > 0) result.pageWidth = pw;
+  if (ph !== null && ph > 0) result.pageHeight = ph;
+  return result;
+}
+
 
 /**
  * Generates normalized search tokens for Firestore `array-contains` and prefix queries.

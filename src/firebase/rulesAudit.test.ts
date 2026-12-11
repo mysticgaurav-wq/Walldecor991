@@ -223,7 +223,7 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
     assert.match(rulesContent, /function isBoundedStringList12\(listVal, maxLen, maxItemLen\)[\s\S]*?isSafeJoinedStrings\(listVal\.join\('\\n'\), listVal\.size\(\)/);
     assert.match(rulesContent, /function isBoundedIdList20\(listVal, maxLen\)[\s\S]*?isSafeJoinedIds\(listVal\.join\('\\n'\), listVal\.size\(\)/);
     assert.match(rulesContent, /function isStringList\(listVal, maxLen, maxItemLen\)[\s\S]*?isSafeJoinedStrings\(listVal\.join\('\\n'\), listVal\.size\(\)/);
-    assert.match(rulesContent, /function isValidCropCoordinates\(m\)[\s\S]*?string\(-m\.x\)[\s\S]*?string\(-m\.xmax\)/);
+    assert.match(rulesContent, /function isValidCropCoordinates\(m\)[\s\S]*?m is map[\s\S]*?string\(-m\.x\)[\s\S]*?string\(-m\.xmax\)/);
     assert.match(rulesContent, /function isValidMediaGallery\(m\)/);
     assert.match(rulesContent, /isOptUrl\(data, 'photoURL', 500\)/);
     assert.match(rulesContent, /isSafeUrlValue\(data\.iconImage, 600\)/);
@@ -415,10 +415,12 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
   });
 
   it('Phase 1B/1C/1E/1F: validates EVERY element of colors (0..11) and searchKeywords/validationFlags/brandsSupplied (0..29) and enforces strict allowlisted attributes', () => {
-    assert.match(rulesContent, /function colorImg\(m, ck\)/);
-    assert.match(rulesContent, /function extractColorUrls\(l\)[\s\S]*?l\[0\][\s\S]*?n <= 12[\s\S]*?colorTail4\(l, 8, n - 8, ck\)/);
+    assert.match(rulesContent, /function cRow\(m, ck\)/);
+    assert.match(rulesContent, /function extractColorRows\(l\)[\s\S]*?l\[0\][\s\S]*?n == 12[\s\S]*?colorTail4\(l, 8, n - 8, ck\)/);
+    assert.match(rulesContent, /function isSafeColorRows\(rows\)/);
     assert.match(rulesContent, /function isBoundedStringList30\(listVal, maxLen, maxItemLen\)[\s\S]*?listVal\.size\(\) <= 30[\s\S]*?isSafeJoinedStrings\(listVal\.join\('\\n'\), listVal\.size\(\)/);
-    assert.match(rulesContent, /extractColorUrls\(cols\)/);
+    assert.match(rulesContent, /function isSafeProductMedia\(all\)/);
+    assert.match(rulesContent, /extractColorRows\(cols\)/);
     assert.match(rulesContent, /st\.size\(\) <= 12 && rm\.size\(\) <= 10 && kw\.size\(\) <= 30 &&\s*isSafeTagList\(/);
     assert.match(rulesContent, /isBoundedStringList30\(data\.brandsSupplied, 30, 100\)/);
     assert.match(rulesContent, /rm\.size\(\) <= 10 && st\.size\(\) <= 12 && vf\.size\(\) <= 25 &&\s*isSafeDraftTagList\(/);
@@ -797,7 +799,7 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
           while (j < s.length && s[j] !== "'") {
             if (s[j] === '\\') {
               const nxt = s[j + 1];
-              out += nxt === 'n' ? '\n' : nxt === 't' ? '\t' : nxt;
+              out += nxt === 'n' ? '\n' : nxt === 'r' ? '\r' : nxt === 't' ? '\t' : nxt;
               j += 2;
             } else {
               out += s[j++];
@@ -1334,6 +1336,55 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
       );
     }
 
+    // Full maximum product capacity: 54 fields + 12 colors + 25 attributes (10 bool + 15 scalar) + 8 crop + 8 gallery + 10 images + 12 styleTags + 10 rooms + 30 searchKeywords
+    const fullCapacityProduct = {
+      ...maxValidProduct,
+      id: 'prod-valid-full-cap',
+      code: 'WD-FULL-CAP',
+      skuLower: 'wd-full-cap',
+      colors: Array.from({ length: 12 }, (_, i) => ({
+        name: `Shade ${i + 1}`,
+        hex: `#A1B2${String(i).padStart(2, '0')}`,
+        image: `/images/swatches/full-cap-${i}.webp`,
+      })),
+      attributes: {
+        washable: true, waterproof: true, fireRetardant: true, ecoFriendly: true,
+        stainResistant: true, scratchResistant: true, uvResistant: true, drainageSupport: false,
+        customSizingSupported: true, bookmatchSupport: true,
+        rollWidth: '53cm', rollLength: '10m', coveragePerRollSqFt: 57, patternRepeat: '64cm',
+        washability: 'Extra Washable', backingType: 'Non-Woven', surfaceMaterial: 'Textured Vinyl',
+        seamType: 'Butt Joint', panelWidth: '150mm', panelHeight: '2900mm', thicknessMm: 2.5,
+        coreMaterial: 'PVC Composite', finishType: 'Matte Embossed', weightGsm: 320, warrantyYears: 10,
+      },
+    };
+    const r12Colors = runValidator('canCreateProduct', ['prod-valid-12-colors', { ...maxValidProduct, id: 'prod-valid-12-colors', colors: fullCapacityProduct.colors }], adminCtx);
+    assert.equal(r12Colors.ok, true, '54-field + 12-color product must pass canCreateProduct');
+    assert.ok(r12Colors.n <= 830, `54-field + 12-color Admin AST ${r12Colors.n} must stay <= 830`);
+
+    const r25Attrs = runValidator('canCreateProduct', ['prod-valid-25-attrs', { ...maxValidProduct, id: 'prod-valid-25-attrs', attributes: fullCapacityProduct.attributes }], adminCtx);
+    assert.equal(r25Attrs.ok, true, '54-field + 25-attribute product must pass canCreateProduct');
+    assert.ok(r25Attrs.n <= 750, `54-field + 25-attribute Admin AST ${r25Attrs.n} must stay <= 750`);
+
+    const rFullCapAdmin = runValidator('canCreateProduct', ['prod-valid-full-cap', fullCapacityProduct], adminCtx);
+    assert.equal(rFullCapAdmin.ok, true, 'Full 12-color + 25-attr 54-field product must pass canCreateProduct (Admin)');
+    assert.ok(rFullCapAdmin.n <= 915, `Full capacity Admin AST ${rFullCapAdmin.n} must stay <= 915 (below 1000 limit)`);
+
+    const rFullCapStaff = runValidator('canCreateProduct', ['prod-valid-full-cap', fullCapacityProduct], staffCtx);
+    assert.equal(rFullCapStaff.ok, true, 'Full 12-color + 25-attr 54-field product must pass canCreateProduct (Staff)');
+    assert.ok(rFullCapStaff.n <= 950, `Full capacity Staff AST ${rFullCapStaff.n} must stay <= 950 (below 1000 limit)`);
+
+    // Synthetic worst case: 54 fields + 12 colors + 25 ALL-non-boolean attributes still stays < 1000
+    const worstCaseNonBoolProduct = {
+      ...fullCapacityProduct,
+      id: 'prod-valid-worst-cap',
+      attributes: Object.fromEntries(
+        [...ALLOWED_PUBLIC_PRODUCT_ATTRIBUTE_KEYS].slice(0, 25).map((k, i) => [k, i % 2 === 0 ? `val-${i}` : i + 1.5])
+      ),
+    };
+    const rWorstCap = runValidator('canCreateProduct', ['prod-valid-worst-cap', worstCaseNonBoolProduct], adminCtx);
+    assert.equal(rWorstCap.ok, true, 'Synthetic 12-color + 25-all-non-bool product must pass canCreateProduct');
+    assert.ok(rWorstCap.n <= 960, `Synthetic worst-case Admin AST ${rWorstCap.n} must stay <= 960`);
+
     // Complete 39-field max-arrays draft (Admin & Staff, create & update)
     const maxValidDraft = {
       id: 'draft-valid-max',
@@ -1502,12 +1553,43 @@ describe('WALLDECOR99 Firebase Security Rules & Phase 1 Hardening Invariants', (
       ['embedded newline in mediaGallery URL', makeBaseProd('m39', { mediaGallery: { original: 'https://a.com/1.webp\nhttps://b.com/2.webp' } })],
       ['string crop coordinate', makeBaseProd('m40', { cropCoordinates: { x: '10', y: 10, width: 100, height: 100 } })],
       ['embedded newline in required name', makeBaseProd('m41', { name: 'Line1\nLine2' })],
+      ['mediaGallery bool-for-URL swap attack', makeBaseProd('m42', { mediaGallery: { original: true, textureApprovedForVisualizer: 'https://safe.com/a.webp' } })],
+      ['non-map mediaGallery type confusion', makeBaseProd('m43', { mediaGallery: 'https://safe.com/a.webp' })],
+      ['non-map cropCoordinates type confusion', makeBaseProd('m44', { cropCoordinates: [10, 20, 30, 40] })],
+      ['non-map attributes type confusion', makeBaseProd('m45', { attributes: ['washable'] })],
+      ['non-list images type confusion', makeBaseProd('m46', { images: '/images/only-string.webp' })],
+      ['tab delimiter smuggling in color.name', makeBaseProd('m47', { colors: [{ name: 'Red\t#FFF', hex: '', image: '' }] })],
+      ['color.image exceeding 600 chars', makeBaseProd('m48', { colors: [{ name: 'Ivory', hex: '#FAF8F2', image: `https://safe.com/${'a'.repeat(590)}` }] })],
     ];
     for (const [label, payload] of maliciousPayloads) {
       const rMal = runValidator('canCreateProduct', [String(payload.id), payload], adminCtx);
       assert.equal(rMal.ok, false, `Malicious payload "${label}" MUST be rejected`);
       assert.ok(rMal.n <= 680, `Malicious payload "${label}" evaluated ${rMal.n} expressions — must reject cleanly before hitting 1000`);
     }
+
+    // Verify every function in firestore.rules obeys Firebase compiler limits (<= 7 params, <= 10 let bindings)
+    const fnDeclRe = /function\s+([A-Za-z0-9_]+)\s*\(([^)]*)\)\s*\{([\s\S]*?)\n    \}/g;
+    let fnDeclMatch: RegExpExecArray | null;
+    while ((fnDeclMatch = fnDeclRe.exec(rulesContent)) !== null) {
+      const fnName = fnDeclMatch[1];
+      const params = fnDeclMatch[2].trim() ? fnDeclMatch[2].split(',').map((p) => p.trim()) : [];
+      const lets = (fnDeclMatch[3].match(/\blet\s+[A-Za-z0-9_]+\s*=/g) || []).length;
+      assert.ok(params.length <= 7, `firestore.rules function ${fnName} has ${params.length} params (Firebase max is 7)`);
+      assert.ok(lets <= 10, `firestore.rules function ${fnName} has ${lets} let bindings (Firebase max is 10)`);
+    }
+
+    // Guard against seeded-UID drift in tests/security.rules.emulator.test.ts (regression that caused Test #7b staff create failure)
+    const emulatorTestSrc = fs.readFileSync(path.resolve(process.cwd(), 'tests/security.rules.emulator.test.ts'), 'utf8');
+    assert.doesNotMatch(
+      emulatorTestSrc,
+      /getAuthNamedDb\('staff-wp'/,
+      "Emulator test must authenticate seeded staff UID 'staff-wallpaper', never unseeded 'staff-wp'"
+    );
+    assert.match(
+      emulatorTestSrc,
+      /const staffWpDb = getAuthNamedDb\('staff-wallpaper'/,
+      "Test #7b must authenticate seeded staff UID 'staff-wallpaper'"
+    );
   });
 
   it('Phase P2: enforces type-only server imports, strict compiled JS server build, production entrypoint alignment, and Node.js 22 CI smoke test', () => {

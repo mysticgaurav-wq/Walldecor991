@@ -18,9 +18,12 @@ import {
 import { db } from './config';
 import {
   OperationType,
+  clampSingleLine,
   clampString,
   handleFirestoreError,
+  sanitizeCropCoordinates,
   sanitizeDocId,
+  sanitizeMediaGallery,
   sanitizeSafeUrl,
 } from './errorHandler';
 import { AuditActor, appendAuditLog, buildFirestoreProductPayload } from './firestoreService';
@@ -50,6 +53,7 @@ import {
   calculateLandedCost,
   formatSkuCode,
   getSkuPrefixForCategory,
+  sanitizePublicProductAttributes,
 } from '../utils/catalogueImportEngine';
 import { estimateCoverageFromDimensions } from '../utils/materialCalculator';
 
@@ -358,73 +362,140 @@ export async function fetchProductDraftsFromFirestore(): Promise<ProductDraftRec
   }
 }
 
+export interface BuildDraftPayloadOptions {
+  draftId: string;
+  isCreate: boolean;
+  actorRole: 'super_admin' | 'staff';
+  importJobIdOverride?: string;
+  sourceTypeFallback?: ProductDraftRecord['sourceType'];
+  forceStatus?: ProductDraftRecord['status'];
+  forceRightsConfirmed?: boolean;
+  defaultNameFallback?: string;
+}
+
+/**
+ * Pure, role-aware Firestore payload builder for `productDrafts` create & update operations.
+ * Enforces every `firestore.rules` `canCreateProductDraft` / `canUpdateProductDraft` invariant:
+ * - Never sends `purchasePrice` for non-Super Admin actors (prevents Staff update PERMISSION_DENIED).
+ * - Never sends immutable creation keys (`id`, `sourceType`, `importJobId`, `sourceCatalogueId`,
+ *   `sourceCatalogueName`, `createdAt`) on `updateDoc`.
+ * - Strictly sanitizes `mediaGallery`, `cropCoordinates`, `attributes`, URLs, and single-line text.
+ */
+export function buildFirestoreProductDraftPayload(
+  draft: Omit<ProductDraftRecord, 'id' | 'createdAt' | 'updatedAt'> & { id?: string },
+  options: BuildDraftPayloadOptions
+): Record<string, unknown> {
+  const safeMain = sanitizeSafeUrl(draft.mainImage, 600);
+  const payload: Record<string, unknown> = {
+    code: clampSingleLine(draft.code, 40),
+    name: clampSingleLine(draft.name, 180) || options.defaultNameFallback || 'Untitled Draft',
+    categoryId: sanitizeDocId(draft.categoryId || 'wallpaper', 'cat'),
+    unit: draft.unit || 'per roll',
+    availability: draft.availability || 'In Stock',
+    validationFlags: (draft.validationFlags || [])
+      .map((f) => clampSingleLine(f, 160))
+      .filter(Boolean)
+      .slice(0, 25),
+    status: options.forceStatus ?? draft.status ?? 'draft',
+    rightsConfirmed:
+      typeof options.forceRightsConfirmed === 'boolean'
+        ? options.forceRightsConfirmed
+        : Boolean(draft.rightsConfirmed),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (options.isCreate) {
+    payload.id = options.draftId;
+    payload.sourceType = draft.sourceType || options.sourceTypeFallback || 'manual';
+    const resolvedImportJobId = options.importJobIdOverride || draft.importJobId;
+    if (resolvedImportJobId) payload.importJobId = clampSingleLine(resolvedImportJobId, 128);
+    if (draft.sourceCatalogueId) {
+      payload.sourceCatalogueId = clampSingleLine(draft.sourceCatalogueId, 128);
+    }
+    if (draft.sourceCatalogueName) {
+      payload.sourceCatalogueName = clampSingleLine(draft.sourceCatalogueName, 140);
+    }
+    payload.createdAt = serverTimestamp();
+  }
+
+  if (typeof draft.sourcePageNumber === 'number' && Number.isFinite(draft.sourcePageNumber)) {
+    payload.sourcePageNumber = Math.max(0, Math.min(5000, Math.round(draft.sourcePageNumber)));
+  }
+  const cleanCrop = sanitizeCropCoordinates(draft.cropCoordinates);
+  if (cleanCrop) payload.cropCoordinates = cleanCrop;
+  if (draft.supplierSku) payload.supplierSku = clampSingleLine(draft.supplierSku, 60);
+  if (draft.nameHi) payload.nameHi = clampSingleLine(draft.nameHi, 200);
+  if (draft.subcategory) payload.subcategory = clampSingleLine(draft.subcategory, 100);
+  if (draft.brand) payload.brand = clampSingleLine(draft.brand, 100);
+  if (draft.collection) payload.collection = clampSingleLine(draft.collection, 120);
+  if (draft.material) payload.material = clampSingleLine(draft.material, 140);
+  if (draft.color) payload.color = clampSingleLine(draft.color, 80);
+  if (draft.design) payload.design = clampSingleLine(draft.design, 120);
+  if (draft.texture) payload.texture = clampSingleLine(draft.texture, 100);
+  if (draft.style) payload.style = clampSingleLine(draft.style, 100);
+  if (draft.dimensions) payload.dimensions = clampSingleLine(draft.dimensions, 120);
+  if (typeof draft.coverageSqFt === 'number' && Number.isFinite(draft.coverageSqFt) && draft.coverageSqFt > 0) {
+    payload.coverageSqFt = Math.min(10000, draft.coverageSqFt);
+  }
+  if (options.actorRole === 'super_admin' && draft.purchasePrice !== undefined) {
+    payload.purchasePrice =
+      draft.purchasePrice === null
+        ? null
+        : Math.max(0, Math.min(10000000, Number(draft.purchasePrice)));
+  }
+  if (draft.sellingPrice !== undefined) {
+    payload.sellingPrice =
+      draft.sellingPrice === null
+        ? null
+        : Math.max(0, Math.min(10000000, Number(draft.sellingPrice)));
+  }
+  if (draft.mrp !== undefined) {
+    payload.mrp =
+      draft.mrp === null ? null : Math.max(0, Math.min(10000000, Number(draft.mrp)));
+  }
+  if (safeMain) payload.mainImage = safeMain;
+  const cleanGallery = sanitizeMediaGallery(draft.mediaGallery as Record<string, unknown> | undefined);
+  if (cleanGallery) payload.mediaGallery = cleanGallery;
+  if (draft.imageFingerprint) payload.imageFingerprint = clampSingleLine(draft.imageFingerprint, 120);
+  if (draft.description) payload.description = clampString(draft.description, 2000);
+  if (draft.rooms?.length) {
+    const cleanRooms = draft.rooms.map((r) => clampSingleLine(r, 60)).filter(Boolean).slice(0, 10);
+    if (cleanRooms.length > 0) payload.rooms = cleanRooms;
+  }
+  if (draft.styleTags?.length) {
+    const cleanTags = draft.styleTags.map((t) => clampSingleLine(t, 60)).filter(Boolean).slice(0, 12);
+    if (cleanTags.length > 0) payload.styleTags = cleanTags;
+  }
+  const cleanAttributes = sanitizePublicProductAttributes(draft.attributes);
+  if (cleanAttributes) payload.attributes = cleanAttributes;
+
+  return payload;
+}
+
 export async function saveProductDraftInFirestore(
   draft: ProductDraftRecord,
   actor: AuditActor
 ): Promise<ProductDraftRecord> {
   const id = sanitizeDocId(draft.id || `draft-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, 'draft');
   const ref = doc(db, 'productDrafts', id);
-
   const safeMain = sanitizeSafeUrl(draft.mainImage, 600);
-  const common: Record<string, unknown> = {
-    sourceType: draft.sourceType || 'manual',
-    code: clampString(draft.code, 40),
-    name: clampString(draft.name, 180) || 'Untitled Draft',
-    categoryId: sanitizeDocId(draft.categoryId || 'wallpaper', 'cat'),
-    unit: draft.unit || 'per roll',
-    availability: draft.availability || 'In Stock',
-    validationFlags: (draft.validationFlags || []).map((f) => clampString(f, 160)).slice(0, 25),
-    status: draft.status || 'draft',
-    rightsConfirmed: Boolean(draft.rightsConfirmed),
-    updatedAt: serverTimestamp(),
-  };
-
-  if (draft.importJobId) common.importJobId = clampString(draft.importJobId, 128);
-  if (draft.sourceCatalogueId) common.sourceCatalogueId = clampString(draft.sourceCatalogueId, 128);
-  if (draft.sourceCatalogueName) common.sourceCatalogueName = clampString(draft.sourceCatalogueName, 140);
-  if (typeof draft.sourcePageNumber === 'number') common.sourcePageNumber = Math.max(0, Math.min(5000, draft.sourcePageNumber));
-  if (draft.cropCoordinates) common.cropCoordinates = draft.cropCoordinates;
-  if (draft.supplierSku) common.supplierSku = clampString(draft.supplierSku, 60);
-  if (draft.nameHi) common.nameHi = clampString(draft.nameHi, 200);
-  if (draft.subcategory) common.subcategory = clampString(draft.subcategory, 100);
-  if (draft.brand) common.brand = clampString(draft.brand, 100);
-  if (draft.collection) common.collection = clampString(draft.collection, 120);
-  if (draft.material) common.material = clampString(draft.material, 140);
-  if (draft.color) common.color = clampString(draft.color, 80);
-  if (draft.design) common.design = clampString(draft.design, 120);
-  if (draft.texture) common.texture = clampString(draft.texture, 100);
-  if (draft.style) common.style = clampString(draft.style, 100);
-  if (draft.dimensions) common.dimensions = clampString(draft.dimensions, 120);
-  if (typeof draft.coverageSqFt === 'number' && draft.coverageSqFt > 0) {
-    common.coverageSqFt = Math.min(10000, draft.coverageSqFt);
-  }
-  if (draft.purchasePrice !== undefined) common.purchasePrice = draft.purchasePrice;
-  if (draft.sellingPrice !== undefined) common.sellingPrice = draft.sellingPrice;
-  if (draft.mrp !== undefined) common.mrp = draft.mrp;
-  if (safeMain) common.mainImage = safeMain;
-  if (draft.mediaGallery) {
-    const cleanGallery: Record<string, string | boolean> = {};
-    for (const [k, v] of Object.entries(draft.mediaGallery)) {
-      if (typeof v === 'boolean') cleanGallery[k] = v;
-      else if (typeof v === 'string') {
-        const s = sanitizeSafeUrl(v, 600);
-        if (s) cleanGallery[k] = s;
-      }
-    }
-    if (Object.keys(cleanGallery).length > 0) common.mediaGallery = cleanGallery;
-  }
-  if (draft.imageFingerprint) common.imageFingerprint = clampString(draft.imageFingerprint, 120);
-  if (draft.description) common.description = clampString(draft.description, 2000);
-  if (draft.rooms?.length) common.rooms = draft.rooms.slice(0, 10);
-  if (draft.styleTags?.length) common.styleTags = draft.styleTags.slice(0, 12);
-  if (draft.attributes && Object.keys(draft.attributes).length > 0) common.attributes = draft.attributes;
 
   try {
     const existing = await getDoc(ref);
     if (existing.exists()) {
-      await updateDoc(ref, common);
+      const updatePayload = buildFirestoreProductDraftPayload(draft, {
+        draftId: id,
+        isCreate: false,
+        actorRole: actor.role,
+      });
+      await updateDoc(ref, updatePayload);
     } else {
-      await setDoc(ref, { id, ...common, createdAt: serverTimestamp() });
+      const createPayload = buildFirestoreProductDraftPayload(draft, {
+        draftId: id,
+        isCreate: true,
+        actorRole: actor.role,
+      });
+      await setDoc(ref, createPayload);
     }
     await appendImportAuditLog(actor, 'draft.upsert', 'productDrafts', id, `Saved product draft "${draft.name}" (${draft.code || 'auto-SKU'})`);
     return { ...draft, id, mainImage: safeMain || undefined };
@@ -471,9 +542,11 @@ export async function publishDraftToProductInFirestore(
 
   // Promote any private unpublished draft images (/private-drafts/...) into permanent public
   // storefront storage (/products/{targetId}/...) ONLY now that rights & price are confirmed.
+  const promotedByPrivateRef = new Map<string, string>();
   let publishedMainImage = draft.mainImage;
   if (publishedMainImage && isPrivateDraftImageRef(publishedMainImage)) {
     const promoted = await promotePrivateDraftImageToPublicProduct(targetId, 'original', publishedMainImage);
+    promotedByPrivateRef.set(publishedMainImage, promoted.downloadUrl);
     publishedMainImage = promoted.downloadUrl;
   }
 
@@ -493,8 +566,14 @@ export async function publishDraftToProductInFirestore(
     for (const [key, folder] of galleryPromotionMap) {
       const val = publishedMediaGallery[key];
       if (typeof val === 'string' && isPrivateDraftImageRef(val)) {
-        const promoted = await promotePrivateDraftImageToPublicProduct(targetId, folder, val);
-        (publishedMediaGallery as Record<string, string | boolean | undefined>)[key] = promoted.downloadUrl;
+        const cached = promotedByPrivateRef.get(val);
+        if (cached) {
+          (publishedMediaGallery as Record<string, string | boolean | undefined>)[key] = cached;
+        } else {
+          const promoted = await promotePrivateDraftImageToPublicProduct(targetId, folder, val);
+          promotedByPrivateRef.set(val, promoted.downloadUrl);
+          (publishedMediaGallery as Record<string, string | boolean | undefined>)[key] = promoted.downloadUrl;
+        }
       }
     }
   }
@@ -533,7 +612,7 @@ export async function publishDraftToProductInFirestore(
                 ? 32
                 : draft.categoryId === 'wall-panels'
                   ? 5
-                  : draft.categoryId === 'green-walls'
+                  : draft.categoryId === 'green-walls' || draft.categoryId === 'artificial-plants-green-walls'
                     ? 2.78
                     : 57
             ),
@@ -833,43 +912,16 @@ export async function runChunkedDraftImport(options: {
         const idx = i + j + 1;
         const draftId = sanitizeDocId(`draft-${jobId}-${idx}`, 'draft');
         const safeMain = sanitizeSafeUrl(d.mainImage, 600);
-        const docPayload: Record<string, unknown> = {
-          id: draftId,
-          importJobId: jobId,
-          sourceType: d.sourceType || options.jobType,
-          code: clampString(d.code, 40),
-          name: clampString(d.name, 180) || `Imported Item ${idx}`,
-          categoryId: sanitizeDocId(d.categoryId || 'wallpaper', 'cat'),
-          unit: d.unit || 'per roll',
-          availability: d.availability || 'In Stock',
-          validationFlags: (d.validationFlags || []).map((f) => clampString(f, 160)).slice(0, 25),
-          status: 'draft',
-          rightsConfirmed: false,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        };
-        if (d.sourceCatalogueId) docPayload.sourceCatalogueId = clampString(d.sourceCatalogueId, 128);
-        if (d.sourceCatalogueName) docPayload.sourceCatalogueName = clampString(d.sourceCatalogueName, 140);
-        if (typeof d.sourcePageNumber === 'number') docPayload.sourcePageNumber = d.sourcePageNumber;
-        if (d.cropCoordinates) docPayload.cropCoordinates = d.cropCoordinates;
-        if (d.supplierSku) docPayload.supplierSku = clampString(d.supplierSku, 60);
-        if (d.subcategory) docPayload.subcategory = clampString(d.subcategory, 100);
-        if (d.brand) docPayload.brand = clampString(d.brand, 100);
-        if (d.collection) docPayload.collection = clampString(d.collection, 120);
-        if (d.material) docPayload.material = clampString(d.material, 140);
-        if (d.color) docPayload.color = clampString(d.color, 80);
-        if (d.design) docPayload.design = clampString(d.design, 120);
-        if (d.texture) docPayload.texture = clampString(d.texture, 100);
-        if (d.style) docPayload.style = clampString(d.style, 100);
-        if (d.dimensions) docPayload.dimensions = clampString(d.dimensions, 120);
-        if (typeof d.coverageSqFt === 'number' && d.coverageSqFt > 0) docPayload.coverageSqFt = d.coverageSqFt;
-        if (d.purchasePrice !== undefined) docPayload.purchasePrice = d.purchasePrice;
-        if (d.sellingPrice !== undefined) docPayload.sellingPrice = d.sellingPrice;
-        if (d.mrp !== undefined) docPayload.mrp = d.mrp;
-        if (safeMain) docPayload.mainImage = safeMain;
-        if (d.imageFingerprint) docPayload.imageFingerprint = clampString(d.imageFingerprint, 120);
-        if (d.description) docPayload.description = clampString(d.description, 2000);
-        if (d.rooms?.length) docPayload.rooms = d.rooms.slice(0, 10);
+        const docPayload = buildFirestoreProductDraftPayload(d, {
+          draftId,
+          isCreate: true,
+          actorRole: options.actor.role,
+          importJobIdOverride: jobId,
+          sourceTypeFallback: options.jobType,
+          forceStatus: 'draft',
+          forceRightsConfirmed: false,
+          defaultNameFallback: `Imported Item ${idx}`,
+        });
 
         batch.set(doc(db, 'productDrafts', draftId), docPayload);
         createdIds.push(draftId);
@@ -878,6 +930,7 @@ export async function runChunkedDraftImport(options: {
           id: draftId,
           importJobId: jobId,
           mainImage: safeMain || undefined,
+          mediaGallery: docPayload.mediaGallery as ProductDraftRecord['mediaGallery'],
           status: 'draft',
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),

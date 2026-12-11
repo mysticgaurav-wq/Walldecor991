@@ -9,6 +9,7 @@ export type AvailabilityStatus = 'In Stock' | 'Low Stock' | 'Made to Order' | 'O
 export interface ProductColor {
   name: string;
   hex: string;
+  image?: string;
 }
 
 export interface Product {

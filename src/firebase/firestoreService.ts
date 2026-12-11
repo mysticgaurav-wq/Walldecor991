@@ -20,9 +20,12 @@ import { db } from './config';
 import {
   OperationType,
   buildSearchKeywords,
+  clampSingleLine,
   clampString,
   handleFirestoreError,
+  sanitizeCropCoordinates,
   sanitizeDocId,
+  sanitizeMediaGallery,
   sanitizeSafeUrl,
 } from './errorHandler';
 import { sanitizePublicProductAttributes } from '../utils/catalogueImportEngine';
@@ -158,8 +161,8 @@ export function buildFirestoreProductPayload(
   const safeThumb = sanitizeSafeUrl(product.thumbnailImage || safeMain, 600);
   const safeViz = sanitizeSafeUrl(product.visualizerTextureImage || safeMain, 600);
 
-  const code = clampString(product.code, 40) || `WD-${Date.now().toString().slice(-5)}`;
-  const name = clampString(product.name, 180) || 'Untitled Product';
+  const code = clampSingleLine(product.code, 40) || `WD-${Date.now().toString().slice(-5)}`;
+  const name = clampSingleLine(product.name, 180) || 'Untitled Product';
   const primaryColor = product.color || product.colors?.[0]?.name || '';
   const mrp =
     typeof product.mrp === 'number' && product.mrp >= product.price
@@ -190,28 +193,40 @@ export function buildFirestoreProductPayload(
     ...(product.styleTags || []),
   ]);
 
+  const cleanColors = (product.colors || [])
+    .slice(0, 12)
+    .map((c) => {
+      const cName = clampSingleLine(c?.name, 60);
+      if (!cName) return null;
+      const rawHex = typeof c?.hex === 'string' ? c.hex.trim() : '';
+      const hex = /^#[0-9A-Fa-f]{6}$/.test(rawHex) ? rawHex : '#E8E2D8';
+      const safeColorImg = typeof c?.image === 'string' ? sanitizeSafeUrl(c.image, 600) : '';
+      return safeColorImg ? { name: cName, hex, image: safeColorImg } : { name: cName, hex };
+    })
+    .filter((c): c is { name: string; hex: string; image?: string } => c !== null);
+
   const payload: Record<string, unknown> = {
     id: product.id,
     code,
     skuLower: code.toLowerCase(),
     name,
     nameLower: name.toLowerCase(),
-    nameHi: clampString(product.nameHi || name, 200),
+    nameHi: clampSingleLine(product.nameHi || name, 200),
     categoryId: sanitizeDocId(product.categoryId, 'cat'),
-    subcategory: clampString(product.subcategory, 100),
-    brand: clampString(product.brand, 100),
-    collection: clampString(product.collection, 120),
+    subcategory: clampSingleLine(product.subcategory, 100),
+    brand: clampSingleLine(product.brand, 100),
+    collection: clampSingleLine(product.collection, 120),
     description: clampString(product.description, 2000),
-    material: clampString(product.material, 140) || 'Architectural Finish',
-    color: clampString(primaryColor, 80),
-    colors: (product.colors || []).slice(0, 12),
-    design: clampString(product.design, 120),
-    texture: clampString(product.texture || product.finish, 100),
-    style: clampString(product.style || product.styleTags?.[0] || '', 100),
-    styleTags: (product.styleTags || []).map((s) => clampString(s, 60)).filter(Boolean).slice(0, 12),
-    rooms: (product.rooms || []).map((r) => clampString(r, 60)).filter(Boolean).slice(0, 10),
-    dimensions: clampString(product.dimensions, 120),
-    finish: clampString(product.finish, 100),
+    material: clampSingleLine(product.material, 140) || 'Architectural Finish',
+    color: clampSingleLine(primaryColor, 80),
+    colors: cleanColors,
+    design: clampSingleLine(product.design, 120),
+    texture: clampSingleLine(product.texture || product.finish, 100),
+    style: clampSingleLine(product.style || product.styleTags?.[0] || '', 100),
+    styleTags: (product.styleTags || []).map((s) => clampSingleLine(s, 60)).filter(Boolean).slice(0, 12),
+    rooms: (product.rooms || []).map((r) => clampSingleLine(r, 60)).filter(Boolean).slice(0, 10),
+    dimensions: clampSingleLine(product.dimensions, 120),
+    finish: clampSingleLine(product.finish, 100),
     coverageSqFt: Math.max(0.1, Math.min(10000, Number(product.coverageSqFt) || 1)),
     unit: product.unit || 'per roll',
     price: Math.max(1, Math.min(10000000, Number(product.price) || 1)),
@@ -232,33 +247,25 @@ export function buildFirestoreProductPayload(
     updatedAt: serverTimestamp(),
   };
 
-  if (product.subcategoryId) payload.subcategoryId = clampString(product.subcategoryId, 80);
-  if (product.catalogueName) payload.catalogueName = clampString(product.catalogueName, 120);
-  if (product.width) payload.width = clampString(product.width, 60);
-  if (product.height) payload.height = clampString(product.height, 60);
-  if (product.thickness) payload.thickness = clampString(product.thickness, 60);
+  if (product.subcategoryId) payload.subcategoryId = clampSingleLine(product.subcategoryId, 80);
+  if (product.catalogueName) payload.catalogueName = clampSingleLine(product.catalogueName, 120);
+  if (product.width) payload.width = clampSingleLine(product.width, 60);
+  if (product.height) payload.height = clampSingleLine(product.height, 60);
+  if (product.thickness) payload.thickness = clampSingleLine(product.thickness, 60);
   const cleanAttributes = sanitizePublicProductAttributes(product.attributes);
   if (cleanAttributes) {
     payload.attributes = cleanAttributes;
   }
-  if (product.supplierSku) payload.supplierSku = clampString(product.supplierSku, 60);
-  if (product.sourceCatalogueId) payload.sourceCatalogueId = clampString(product.sourceCatalogueId, 80);
+  if (product.supplierSku) payload.supplierSku = clampSingleLine(product.supplierSku, 60);
+  if (product.sourceCatalogueId) payload.sourceCatalogueId = clampSingleLine(product.sourceCatalogueId, 80);
   if (typeof product.sourcePageNumber === 'number' && product.sourcePageNumber >= 0) {
     payload.sourcePageNumber = Math.min(5000, Math.round(product.sourcePageNumber));
   }
-  if (product.cropCoordinates) payload.cropCoordinates = product.cropCoordinates;
-  if (product.mediaGallery) {
-    const cleanGallery: Record<string, string | boolean> = {};
-    for (const [k, v] of Object.entries(product.mediaGallery)) {
-      if (typeof v === 'boolean') cleanGallery[k] = v;
-      else if (typeof v === 'string') {
-        const safe = sanitizeSafeUrl(v, 600);
-        if (safe) cleanGallery[k] = safe;
-      }
-    }
-    if (Object.keys(cleanGallery).length > 0) payload.mediaGallery = cleanGallery;
-  }
-  if (product.imageFingerprint) payload.imageFingerprint = clampString(product.imageFingerprint, 120);
+  const cleanCrop = sanitizeCropCoordinates(product.cropCoordinates);
+  if (cleanCrop) payload.cropCoordinates = cleanCrop;
+  const cleanGallery = sanitizeMediaGallery(product.mediaGallery as Record<string, unknown> | undefined);
+  if (cleanGallery) payload.mediaGallery = cleanGallery;
+  if (product.imageFingerprint) payload.imageFingerprint = clampSingleLine(product.imageFingerprint, 120);
   if (typeof product.rightsConfirmed === 'boolean') payload.rightsConfirmed = product.rightsConfirmed;
   if (isCreate) {
     payload.isDemoData = Boolean(product.isDemoData);

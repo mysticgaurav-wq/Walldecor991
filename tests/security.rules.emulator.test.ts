@@ -801,7 +801,7 @@ describe('WALLDECOR99 Firebase Emulator Security Rules Integration Suite (Isolat
   // =========================================================================
   it('Phase 1E Regression: allows complete valid products and drafts with maximum supported fields, arrays, and nested maps while rejecting malicious updates', async () => {
     const adminDb = getAuthNamedDb('bootstrap-admin', { email: 'aravavin@gmail.com', email_verified: true });
-    const staffWpDb = getAuthNamedDb('staff-wp', { email: 'staff-wp@walldecor99.com', email_verified: true });
+    const staffWpDb = getAuthNamedDb('staff-wallpaper', { email: 'staff-wp@walldecor99.com', email_verified: true });
 
     const maxValidProduct = makeBaseProduct('prod-valid-max', {
       nameHi: 'लक्जरी वॉलपेपर',
@@ -895,6 +895,56 @@ describe('WALLDECOR99 Firebase Emulator Security Rules Integration Suite (Isolat
         updatedAt: serverTimestamp(),
       })
     );
+
+    // Maximum 12-color swatch capacity (all 54 fields + 12 colors + 10 attributes + 8 crop + 8 gallery + max arrays)
+    const max12ColorsProduct = {
+      ...maxValidProduct,
+      id: 'prod-valid-12-colors',
+      code: 'WD-MAX-12COL',
+      skuLower: 'wd-max-12col',
+      colors: Array.from({ length: 12 }, (_, i) => ({
+        name: `Shade ${i + 1}`,
+        hex: `#A1B2${String(i).padStart(2, '0')}`,
+        image: `/images/swatches/full-cap-${i}.webp`,
+      })),
+    };
+    await assertSucceeds(setDoc(doc(adminDb, 'products', 'prod-valid-12-colors'), max12ColorsProduct));
+
+    // Maximum 25-attribute spec capacity (all 54 fields + 25 allowlisted attributes + 8 crop + 8 gallery + max arrays)
+    const max25AttrsProduct = {
+      ...maxValidProduct,
+      id: 'prod-valid-25-attrs',
+      code: 'WD-MAX-25ATTR',
+      skuLower: 'wd-max-25attr',
+      attributes: {
+        washable: true,
+        waterproof: true,
+        fireRetardant: true,
+        ecoFriendly: true,
+        stainResistant: true,
+        scratchResistant: true,
+        uvResistant: true,
+        drainageSupport: false,
+        customSizingSupported: true,
+        bookmatchSupport: true,
+        rollWidth: '53cm',
+        rollLength: '10m',
+        coveragePerRollSqFt: 57,
+        patternRepeat: '64cm',
+        washability: 'Extra Washable',
+        backingType: 'Non-Woven',
+        surfaceMaterial: 'Textured Vinyl',
+        seamType: 'Butt Joint',
+        panelWidth: '150mm',
+        panelHeight: '2900mm',
+        thicknessMm: 2.5,
+        coreMaterial: 'PVC Composite',
+        finishType: 'Matte Embossed',
+        weightGsm: 320,
+        warrantyYears: 10,
+      },
+    };
+    await assertSucceeds(setDoc(doc(adminDb, 'products', 'prod-valid-25-attrs'), max25AttrsProduct));
 
     // Category-restricted Staff creates and updates complete valid wallpaper product
     const staffValidProduct = makeBaseProduct('prod-staff-valid-max', {
@@ -1016,6 +1066,15 @@ describe('WALLDECOR99 Firebase Emulator Security Rules Integration Suite (Isolat
         mediaGallery: {
           original: 'https://storage.googleapis.com/a.webp',
           textureApprovedForVisualizer: 'yes',
+        },
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      updateDoc(doc(adminDb, 'products', 'prod-valid-max'), {
+        mediaGallery: {
+          original: true,
+          textureApprovedForVisualizer: 'https://storage.googleapis.com/a.webp',
         },
         updatedAt: serverTimestamp(),
       })
