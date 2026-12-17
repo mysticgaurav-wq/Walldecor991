@@ -617,7 +617,7 @@ export function AdminDashboardPage() {
         <div className="flex-1 p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto space-y-6">
           {adminSection === 'universal-import' && authUser && hasAdminAccess && (
             <UniversalImporter
-              categories={categories}
+              categories={categories.filter(c => c.id !== 'all-products')}
               codes={[...products, ...productDrafts].map(p => p.code || '')}
               actor={{uid:authUser.uid,email:authUser.email || '',role:isSuperAdmin ? 'super_admin' : 'staff'}}
               refresh={loadCatalogueModuleData}
