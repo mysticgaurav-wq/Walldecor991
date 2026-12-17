@@ -66,6 +66,7 @@ import {
 } from '../types';
 import { formatCurrency } from '../utils/materialCalculator';
 import { ProductFormModal } from '../components/admin/ProductFormModal';
+import { UniversalImporter } from '../components/admin/UniversalImporter';
 import { CatalogueManagementHub } from '../components/admin/CatalogueManagementHub';
 import { PdfExtractionWorkspace } from '../components/admin/PdfExtractionWorkspace';
 import { SupplierManager } from '../components/admin/SupplierManager';
@@ -89,6 +90,7 @@ interface AdminNavItem {
 
 const ADMIN_NAV: AdminNavItem[] = [
   { id: 'overview', label: 'Dashboard Overview', icon: LayoutDashboard },
+  { id: 'universal-import', label: 'Universal PDF Importer V12', icon: Upload },
   { id: 'pdf-import', label: 'AI PDF Uploader', icon: Sparkles },
   { id: 'catalogue-hub', label: 'Catalogue Management', icon: Upload },
   { id: 'suppliers', label: 'Private Suppliers', icon: Lock, superAdminOnly: true },
@@ -248,6 +250,7 @@ export function AdminDashboardPage() {
 
   // Phase 3 Catalogue Management & Bulk Import live Firestore state
   const [suppliers, setSuppliers] = useState<SupplierRecord[]>([]);
+  const [catalogueTab, setCatalogueTab] = useState<'all-catalogues'|'draft-products'|'import-history'>('all-catalogues');
   const [productDrafts, setProductDrafts] = useState<ProductDraftRecord[]>([]);
   const [importJobs, setImportJobs] = useState<ImportJobRecord[]>([]);
   const [importErrors, setImportErrors] = useState<ImportErrorRecord[]>([]);
@@ -505,6 +508,7 @@ export function AdminDashboardPage() {
             key={item.id}
             type="button"
             onClick={() => {
+              if (item.id === 'catalogue-hub') setCatalogueTab('all-catalogues');
               setAdminSection(item.id);
               setMobileNavOpen(false);
             }}
@@ -611,6 +615,15 @@ export function AdminDashboardPage() {
         </header>
 
         <div className="flex-1 p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto space-y-6">
+          {adminSection === 'universal-import' && authUser && hasAdminAccess && (
+            <UniversalImporter
+              categories={categories}
+              codes={[...products, ...productDrafts].map(p => p.code || '')}
+              actor={{uid:authUser.uid,email:authUser.email || '',role:isSuperAdmin ? 'super_admin' : 'staff'}}
+              refresh={loadCatalogueModuleData}
+              open={tab => { setCatalogueTab(tab); setAdminSection('catalogue-hub'); }}
+            />
+          )}
           {/* 0A. DEDICATED AI PDF PRODUCT UPLOADER (Storage + Gemini AI + Instant Web App Sync) */}
           {adminSection === 'pdf-import' && authUser && (
             <PdfExtractionWorkspace
@@ -646,7 +659,7 @@ export function AdminDashboardPage() {
           {/* 0. ADVANCED CATALOGUE MANAGEMENT & BULK IMPORT HUB */}
           {adminSection === 'catalogue-hub' && authUser && (
             <CatalogueManagementHub
-              initialTab="all-catalogues"
+              initialTab={catalogueTab}
               catalogues={catalogues}
               products={products}
               categories={categories}

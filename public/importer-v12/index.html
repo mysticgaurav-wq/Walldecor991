@@ -1,0 +1,2425 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self'">
+<title>Walldecor99 • Universal PDF Importer</title>
+<style> #empty button,#saveDraft,#drafts{display:none!important}
+*{box-sizing:border-box}body{margin:auto;padding:0 4vw 40px;max-width:1480px;background:#f8f7f1;color:#193f35;font:14px system-ui}header,.row,nav,footer{display:flex;align-items:center;flex-wrap:wrap;gap:10px}header,footer{justify-content:space-between}header{padding:21px 0;border-bottom:1px solid #d3d5c7;letter-spacing:1px}header b{font:bold 20px Georgia}em{color:#ad602e;font-style:normal}small,.tag{font:600 11px system-ui;color:#886034;letter-spacing:.6px}h1{font:normal clamp(30px,4vw,52px) Georgia;margin:26px 0 8px}p{line-height:1.55;margin:6px 0 14px}button,input,select,.btn{font:inherit;padding:10px 13px;max-width:100%;border-radius:9px;border:1px solid #d8d9ce;background:white;color:inherit;cursor:pointer}input{cursor:text}button:hover,select:hover,.btn:hover{border-color:#ad602e}button:disabled{opacity:.5;cursor:default}.primary{background:#164838;color:white;border-color:transparent;font-weight:600}section{border-radius:18px;padding:20px;background:white;border:1px solid #e2dfd5;margin:16px 0}#drop{border:1px dashed #87a095;background:#ecf1e9}.end{margin-left:auto}input[type=checkbox]{accent-color:#174838;cursor:pointer;width:17px;height:17px;vertical-align:middle}#msg{display:block;overflow-wrap:anywhere;margin-top:14px}progress{width:100%;accent-color:#185341}nav{margin:15px 0;position:sticky;top:0;background:#f8f7f1ef;padding:9px 0;z-index:2}main{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr))}article{padding:13px;background:white;border-radius:14px;border:1px solid #deded4;min-width:0}article:has(:checked){border-color:#779c86}article .pics{display:flex;gap:5px;margin:10px 0}article img{min-width:0;flex:1;object-fit:contain;cursor:zoom-in;height:147px;background:#f6f5ef;border-radius:7px}article input:not([type=checkbox]),article select{min-width:0;width:100%;margin:3px 0}article footer{font-size:12px;margin-top:8px}article footer button{padding:6px}article p{margin:6px 0;color:#61766c;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}dialog{border:none;padding:18px;border-radius:16px;width:min(96%,940px);color:inherit}dialog::backdrop{background:#102a24da}dialog img{width:100%;height:70vh;object-fit:contain}canvas{max-height:61vh;max-width:100%;display:block;margin:12px auto;touch-action:none;cursor:crosshair}#empty{padding:42px 14px;text-align:center;background:#eaece4;border-radius:14px}#gridprice{width:125px}#files{max-width:235px}#page{width:78px}#search{width:160px}#collection{max-width:245px}.warn{color:#a44915}details{margin:18px 0}pre{white-space:pre-wrap;font-size:11px}summary{cursor:pointer}#pages{justify-content:center;margin:18px 0}#notes{max-height:145px;overflow:auto;white-space:pre-line}#drop.drag{background:#d6e8d6}a{color:#85451a}button:focus-visible{outline:2px solid #d8844f}
+#drop{padding:clamp(18px,3vw,44px);border-radius:20px;background:linear-gradient(115deg,#e3ece0,#f5f2e3)}#choose{font-size:16px;padding:15px 26px;border-radius:12px}#empty{background:transparent;border-top:1px solid #d3d5c7;border-radius:0;margin-top:32px}body{max-width:1270px}h1{margin-top:5vh}button:disabled{cursor:wait}#msg{font-weight:500}#drop .row{gap:16px} @media(max-width:650px){.end{margin-left:0}#drop .row{align-items:start;flex-direction:column}#choose{width:100%}header{gap:5px}nav{position:relative}}.examples{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:18px;text-align:left;margin:28px auto 0;max-width:1000px;line-height:1.7;color:#49665c}.examples>div{border-top:1px solid #bac9bf;padding:12px 4px}.examples strong{color:#193f35}#preset{max-width:200px}#stats{overflow-wrap:anywhere}article{overflow-wrap:anywhere}article .pics img{width:0}#sheet{max-width:100%}.ratesRow{display:flex;gap:6px;align-items:center;font-size:12px}.ratesRow input{flex:1}#issues{border-left:3px solid #ae712d;padding-left:10px}#drop label{max-width:100%}@media(max-width:620px){nav{position:static}#drop .end{margin-left:0}#empty{padding:22px 12px}.examples{gap:4px}}[hidden]{display:none!important}#compare{width:min(96vw,1180px)}.proofGrid{display:grid;grid-template-columns:1.45fr 1fr;gap:20px;margin:12px 0}.proofGrid>div{min-width:0}.proofGrid img{height:19vh;display:block;background:#f4f5ee;margin:6px 0}.proofGrid label{display:flex;align-items:center;gap:8px;margin:6px 0}.proofGrid input{width:58%;margin-left:auto;min-width:0}#original{width:100%;max-height:none;cursor:default;touch-action:auto}.scrollPane{overflow:auto;max-height:65vh}table{width:100%;text-align:left;border-collapse:collapse}td,th{padding:10px;border-bottom:1px solid #ddd;overflow-wrap:anywhere}thead{position:sticky;top:0;background:#ecf1e9}.change{color:#11623c;font-weight:600}#saved,#rateReason{font-size:13px;color:#586b60}#drafts{padding:10px 0}#compareTitle{overflow-wrap:anywhere;max-width:80%}#rates{background:white;border-radius:12px;padding:14px}#rates summary{font-weight:600}#sheet{border:1px solid #ccd3c9;border-radius:8px;margin:10px 0}#demo{background:#fff;border:1px solid #9cb3a8}#compare footer{position:sticky;bottom:0;background:white;padding:6px 0}@media(max-width:680px){.proofGrid{grid-template-columns:1fr}.scrollPane{max-height:44vh}td,th{padding:6px;font-size:12px}}.tile{flex:1;min-width:0;text-align:center}.tile small{display:block;margin:5px 0;letter-spacing:0}.tile button{font-size:11px;padding:5px;margin:1px}article .pics .tile img{width:100%;height:140px}article:has(.tile:nth-child(3)) .pics{display:grid;grid-template-columns:1fr 1fr}article:has(.tile:nth-child(3)) .tile:first-child{grid-column:1/-1}#groupHelp{color:#466458;font-size:13px}#proof{display:grid;grid-template-columns:1fr 1fr;gap:6px}#proof small{grid-column:1/-1}#proof img{grid-column:1/-1;height:14vh}#catalogue{padding:14px;background:#edf2e9;border-radius:12px}#catalogue summary{font-weight:600}.listing{margin-top:10px;border-top:1px solid #e8e5da;padding:8px 0 2px}.nameRow{display:flex;gap:5px;align-items:center}.nameRow input{min-width:0;flex:1}.nameRow button{font-size:12px;padding:9px}.nameRow .chip{flex:none;padding:0;width:24px;height:24px;border-radius:50%;box-shadow:0 0 0 1px #0002}.listing small{display:block;margin:5px 0}#patterns,.copyFields{border:1px solid #d8dfd5;border-radius:10px;background:#f6f8f4;padding:12px;margin:10px 0}#patterns summary,.copyFields summary{font-weight:600}.copyFields label{display:block;margin-top:9px;font-size:12px}.copyFields textarea{margin-top:4px;border:1px solid #d8d9ce;resize:vertical;font:14px system-ui;color:inherit;width:100%;border-radius:8px;padding:8px}.copyFields button{font-size:12px;margin-top:6px}.copyFields input{font-size:14px}#photoGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:16px;margin:15px 0}#photoGrid figure{margin:0;min-width:0;overflow-wrap:anywhere}#photoGrid img{height:38vh;background:#f6f5ef;border-radius:8px}#photoGrid figcaption{font:20px Georgia;margin:8px 0}#photoGrid .mini img{height:80px;width:31%;margin:1%;cursor:pointer}#photoReview footer{position:sticky;top:0;background:white;padding:6px}#photoAction{position:sticky;bottom:0}.visualBar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;background:#edf3ee;padding:8px;border-radius:9px;margin-top:8px}.visualBar button{font-size:12px;padding:6px}.visualBar small{color:#235644}#photoHelp{font-size:13px}#pageCheck{overflow-wrap:anywhere}#pageCheck h2{margin:0 0 7px}#pageGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;overflow:auto;max-height:49vh;padding:10px 0;margin:8px 0}#pageGrid article{background:#edf4ed;padding:10px;border-radius:12px;border:1px solid #d4e2da}#pageGrid article[data-kind=Review]{background:#fff4d8}#pageGrid article:has(input:not(:checked)){background:#f6eae6;border-color:#ddb9ac}#pageGrid img{display:block;height:125px;background:white;border-radius:6px;margin:8px 0}#pageGrid label,#pageGrid small{display:block;cursor:pointer}#pageGrid details{font-size:12px}#pageCheck footer{position:sticky;bottom:0;background:white;padding:6px}#pageCounts{font-size:13px}#pageGrid input{accent-color:#155944}.shadeStrip{display:flex;gap:6px;margin:6px 0 12px}.shadeStrip div{flex:1;min-width:0}.shadeStrip img{object-fit:contain;width:100%;height:88px;cursor:zoom-in;background:#f6f4ed}.shadeStrip input{width:100%;min-width:0}#colourHelp{background:#edf5ef;padding:12px;border-radius:10px}#colourFoot{position:sticky;bottom:0;background:white;padding:8px}#colourFoot[hidden]{display:none}#pageGrid article select{width:100%;font-size:13px;margin-top:6px;padding:8px 4px;min-width:0}.pairControl{margin-top:8px}.markedPage{position:relative;margin:8px auto;width:100%;max-width:260px}#pageGrid .markedPage img{width:100%;height:100%;margin:0;position:absolute;inset:0}.markedPage span{position:absolute;pointer-events:none;color:white;padding:2px;text-shadow:0 1px 3px #111;font-weight:bold;border:1.5px dashed #fff;background:linear-gradient(#20382d99,transparent 28%)}.markedPage .leadMark{border:3px solid #f8ba43;box-shadow:0 0 0 1px #835e0f}#pageGrid article{min-width:0}#pageGrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}.shadeStrip{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr));gap:8px}.pairControl summary{cursor:pointer;margin:9px 0;color:#225748}#pageCheck{max-width:96vw;overflow-x:hidden}#pageCheck .row{flex-wrap:wrap}#pageGrid{min-width:0;max-width:100%;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr))}#pageCounts{overflow-wrap:anywhere}#pageGrid article{overflow-wrap:anywhere}#pageCheck footer{flex-wrap:wrap}@media(max-width:600px){#pageCheck{padding:10px}#pageGrid{grid-template-columns:1fr}#pageCheck h2{font-size:18px}}</style>
+<header><b>WALLDECOR<em>99</em></b><small>● &nbsp; LOCAL PDF PROCESSING</small></header>
+<h1>Universal PDF Importer <small style="font-size:14px">V12</small></h1>
+<p>अलग-अलग सप्लायर की PDF साथ चुनें। तस्वीरें, कोड और दाम जाँचकर एक ZIP में डाउनलोड करें।</p>
+<section id="drop"><div class="row"><button class="primary" id="choose" disabled>＋ Add PDFs</button><input hidden type="file" id="file" multiple accept=".pdf,application/pdf"><label>Photos <select id="groupMode"><option value="auto">Auto · SKU & colour pairs</option><option value="pair11">Room + colour pages</option><option value="melo">MELO · Room → Colours</option><option value="colours">Main + colours</option><option value="bloom">Bloom · Room → Design → Logo</option><option value="page">1 product per page</option><option value="separate">Separate photos</option></select></label><label>Layout <select id="preset" aria-label="Supplier layout"><option value="">Auto detect</option></select></label><label class="end">Category <select id="cat"></select></label><label><input type="checkbox" id="ocr" checked> Local OCR · English</label><button hidden id="stop">Stop</button></div>
+<div class="row" style="border-top:1px solid #ddd;padding-top:12px;margin-top:12px"><label><input id="checkPages" type="checkbox" checked> <b>Check pages first</b></label><small>Auto-skip</small><label><input id="skipCover" type="checkbox" checked> Covers</label><label><input id="skipCompany" type="checkbox" checked> Company & contact</label><label><input id="skipIndex" type="checkbox" checked> Index</label><button id="recoverPages" hidden></button></div><p id="groupHelp">Auto में रूम और रंगों की जोड़ी जाँचें। मुख्य रंग बाएँ से गिनें। एक SKU की 2–3 फोटो एक कार्ड में आएँगी। पहले कमरा, फिर डिज़ाइन और अंत में लोगो हो तो “Bloom” चुनें।</p><output id="msg"  role="status">Starting… कृपया पेज खुलने दें।</output><progress hidden id="progress"></progress></section>
+<div class="row" id="drafts"><span id="saved" role="status"></span><button id="resume" hidden>Resume draft</button><button id="discard" hidden>Delete saved draft</button><small class="end">Manual save · This browser only</small></div>
+<div id="workspace" hidden>
+<div class="row"><b id="stats"></b><button class="end" id="showGallery">Customer preview</button><button id="customerZip" class="primary">Customer ZIP</button><button id="saveDraft">Save draft</button><button id="edit">View pages & crop</button><button id="clear">Reset</button></div>
+<details id="photoHelp"><summary>Photo review &amp; customer export</summary>
+<p>Photo score = resolution (70 points for a short edge of 1,000 px or more) + edge contrast (up to 30). Plain surfaces may score lower. Use the filters for similar designs, possible logos and white borders. Check before cropping.</p>
+<p>Customer ZIP में केवल चुनी हुई फोटो, नाम और विवरण की गैलरी है। भेजने से पहले फोटो और लिखा हुआ टेक्स्ट जाँचें। ZIP निकालकर index.html खोलें और images फ़ोल्डर साथ रखें।</p></details>
+<details id="issues"><summary id="issuecount">Page notes</summary><p id="notes"></p></details>
+<nav><select id="files" aria-label="Supplier file"></select><input id="search" type="search" placeholder="Search pattern, name, SKU…"><select id="filter" aria-label="Filter"><option>All rows</option><option>Check details</option><option>Selected</option><option>Duplicate codes</option><option>Index</option><option>Room pairs</option><option>Repeated photos</option><option>Missing SKU</option><option>Missing price</option><option>Index recovery</option><option>With detail photo</option><option>With sq ft rate</option><option>3 photos</option><option>Single photo</option><option>Excluded logos</option><option>Low resolution</option><option>Missing store code</option><option>Missing pattern</option><option>Suggested patterns</option><option>Similar designs</option><option>White borders</option><option>Possible logos</option><option>Photo score below 50</option></select><button id="export" class="primary end">Export ZIP</button></nav>
+<div class="row"><button id="regroup">Group existing photos</button><button id="all">Select filtered</button><button id="none">Deselect filtered</button><input type="number" min="0" id="gridprice" placeholder="₹ Price"><button id="fill">Fill missing prices</button><button id="bulk">Apply category</button><small>To selected, filtered rows</small></div>
+<datalist id="patternOptions"></datalist>
+<details id="patterns"><summary>Bulk subcategory &amp; pattern</summary>
+<p>सुझाव PDF के टेक्स्ट, फ़ाइल के नाम या फोटो में धारियों से आते हैं। हर कार्ड पर विवरण और SEO बदल सकते हैं।</p>
+<div class="row"><input id="styleBatch" maxlength="55" list="patternOptions" placeholder="Floral, Kids, Marble…"><label><input type="checkbox" id="replaceStyle"> Replace existing patterns</label><button id="applyStyle" class="primary">Apply to selected</button><output id="styleInfo"></output></div></details>
+<details id="catalogue"><summary>Product names, colours &amp; store codes</summary>
+<p>नाम और रंग मुख्य फोटो और कैटेगरी से सुझाए जाते हैं। डिज़ाइन जाँचें और ज़रूरत हो तो बदलें। खाली फ़ील्ड भरने के लिए प्रोडक्ट चुनें।</p>
+<div class="row"><input id="supplierBatch" maxlength="80" placeholder="Supplier name"><input id="codePrefix" maxlength="24" placeholder="Store prefix, e.g. FLW"><button class="primary" id="assignMeta">Fill selected</button><output id="metaStatus"></output></div>
+<p>FLW gives FLW-022 on page 22. Store codes stay separate from supplier SKUs. Existing entries are kept.</p></details>
+<details id="rates"><summary>Bulk prices · CSV or Excel paste</summary>
+<p>Excel से SKU और दाम के दो कॉलम पेस्ट करें या दो कॉलम वाली CSV चुनें। बदलाव सिर्फ़ चुने गए और फ़िल्टर में दिखने वाले प्रोडक्ट पर लागू होंगे।</p>
+<div class="row"><input type="file" id="csvInput" accept=".csv,.tsv,text/csv" aria-label="Import price CSV"><select id="matchBy" aria-label="Match prices by"><option value="sku">Supplier SKU</option><option value="shopCode">Store code</option></select><select id="targetPrice"  aria-label="Price column"><option value="price">Unit price / MRP ₹</option><option value="sqft">Rate ₹ / sq ft</option></select><label><input type="checkbox" id="overwrite"> Replace existing prices</label></div>
+<textarea id="sheet" rows="4" aria-label="SKU and price" placeholder="SW-501    2500&#10;SW-502    2800" style="width:100%;padding:10px"></textarea>
+<div class="row"><button class="primary" id="match">Preview prices</button><button id="undoPrice" hidden>Undo last price import</button><span id="rateInfo" role="status"></span></div></details>
+<dialog id="priceReview"><footer><b id="rateTitle"></b><button id="closePrice">Cancel</button></footer><p id="rateReason"></p><div class="scrollPane"><table><thead><tr><th>SKU</th><th>Current ₹</th><th>New ₹</th><th>Action</th></tr></thead><tbody id="rateBody"></tbody></table></div><p><button id="commitPrice" class="primary">Apply</button></p></dialog>
+<dialog id="compare"><footer><b id="compareTitle"></b><button id="closeCompare">Close ×</button></footer><div class="proofGrid"><div class="scrollPane"><small>ORIGINAL PAGE</small><p id="compareStatus" role="status"></p><canvas id="original"></canvas></div><div><div id="proof"></div><p id="proofNote"></p><label>SKU<input id="proofCode" maxlength="60"></label><label>Price ₹<input type="number" id="proofPrice" step=".01" min="0"></label><label>₹ / sq ft<input type="number" id="proofArea" step=".01" min="0"></label></div></div><footer><span>Verify to save edits and select this product.</span><button class="primary" id="approve">Verify &amp; select</button></footer></dialog>
+<p id="sub"></p><main></main><div id="pages" class="row"><button id="prev">← Prev</button><span id="pg"></span><button id="next">Next →</button></div>
+</div>
+<dialog id="pageCheck" aria-labelledby="pageHeading"><h2 id="pageHeading"></h2><b id="pageName"></b><p id="pageTip"></p><div class="row"><select id="pageFilter" aria-label="Page filter"><option>All</option><option>Review</option><option value="Skip">Excluded</option><option value="Import">Products</option></select><button id="allPages">Select all pages</button><button id="resetPages">Reset choices</button><b id="pageCounts" aria-live="polite"></b></div><div id="pageGrid"></div><footer><button id="pageCancel">Cancel</button><button class="primary end" id="pageGo"></button></footer></dialog>
+<div id="empty"><button id="sharedDemo" disabled>Try 7 colours</button> <button id="autoDemo" disabled>Try auto pairing</button> <button id="meloDemo" disabled>Try MELO layout</button> <button id="colourDemo" disabled>Try colour options</button> <button id="pageDemo" disabled>Try cover detection</button> <button id="demo" disabled>Try 3-photo sample</button> <button id="roomDemo" disabled>Try Bloom layout</button><p></p><b>Import PDFs &nbsp; → &nbsp; Review products &nbsp; → &nbsp; Export ZIP</b><p>Wallpaper · Wall panels · Flooring · Blinds · Glass films · UV sheets · Green walls · Mosaic tiles</p>
+<div class="examples"><div><strong>01 &nbsp; Auto detect</strong><br>Read product codes and rates. Review colours and pattern suggestions.</div><div><strong>02 &nbsp; Check photos</strong><br>Review designs, room views and low-resolution index previews.</div><div><strong>03 &nbsp; Reuse layouts</strong><br>Preview selected products and download a customer gallery without supplier fields.</div></div></div>
+<details><summary>How to review / कैसे इस्तेमाल करें</summary><p>कोड के बिना मिली फोटो, इंडेक्स और OCR से निकले आइटम जाँचें। इनका चयन खुद करें। “Group existing photos” से पुराने ड्राफ्ट की एक ही पेज वाली फोटो जोड़ें। “Make main” से मुख्य फोटो बदलें। “Separate” से गलत जुड़ी फोटो अलग करें। “Use as room / detail” से एक फोटो को दूसरी फोटो के साथ जोड़ें। “View pages & crop” में फोटो पर बॉक्स खींचें। एक जैसे पेज के लिए बॉक्स सेव करके दूसरे पेजों पर लगाएँ। मैनुअल कटआउट नई पंक्तियाँ जोड़ते हैं। पुरानी पंक्तियाँ जाँचें।</p><p>ZIP contains selected rows across all files, including hidden selections. Blank prices stay blank. Verify codes, prices and image rights before publishing. Data stays in this tab until closed. Only saved layout boxes can persist locally. Large files work best on desktop. No Firebase upload or Gemini call.</p></details>
+<dialog id="photoReview"><footer><b id="photoTitle"></b><button id="photoClose">Close ×</button></footer><p id="photoCaption"></p><div id="photoGrid"></div><button hidden class="primary" id="photoAction">Apply crop</button></dialog>
+<dialog id="viewer"><footer><b></b><button>Close ×</button></footer><img alt="Product preview"></dialog>
+<dialog id="tool"><footer><b>Crop & reuse layout</b><button id="closeTool">Close ×</button></footer>
+<div class="row"><select id="collection"></select><label>Page <input type="number" id="page" min="1" value="1"></label><button id="show">Open</button><button id="undo">Undo box</button><button id="erase">Clear boxes</button></div>
+<p id="colourHelp" hidden>पहला बॉक्स पूरी मुख्य फोटो पर बनाएँ। फिर हर अतिरिक्त रंग के लिए एक बॉक्स बनाएँ। गलत बॉक्स के लिए Undo box दबाएँ।</p><canvas id="canvas"></canvas>
+<div class="row"><select id="layouts"></select><button id="save">Save layout</button><button id="remove">Delete layout</button></div>
+<p id="hint">Drag boxes over the photos. Apply to matching pages only.</p>
+<div class="row" id="colourFoot" hidden><b id="colourCount"></b><button id="saveColour" class="primary">Update this product</button></div><div class="row" id="rangeRow"><input id="range" placeholder="7-12, 15"><button id="apply" class="primary">Add crops for review</button></div></dialog>
+<details><summary>PDF.js, OpenJPEG & Tesseract • licenses</summary><p><a href="./wasm/LICENSE_JBIG2">LICENSE_JBIG2</a> · <a href="./wasm/LICENSE_OPENJPEG">LICENSE_OPENJPEG</a> · <a href="./wasm/LICENSE_PDFJS_JBIG2">LICENSE_PDFJS_JBIG2</a> · <a href="./wasm/LICENSE_PDFJS_OPENJPEG">LICENSE_PDFJS_OPENJPEG</a> · <a href="./wasm/LICENSE_PDFJS_QCMS">LICENSE_PDFJS_QCMS</a> · <a href="./wasm/LICENSE_QCMS">LICENSE_QCMS</a></p><pre>PDF.js · Mozilla Foundation
+
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+Tesseract.js Core
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "{}"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright {yyyy} {name of copyright owner}
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: tessdata_fast
+Upstream-Contact: Ray Smith &lt;theraysmith@users.sourceforge.net>
+Source: https://github.com/tesseract-ocr/tessdata_fast/
+
+Files: *
+Copyright: 1988-1995 Hewlett Packard Company.
+           2006-2022 Google Inc.
+License: Apache-2.0
+
+Files: debian/*
+Copyright: 2007-2009 Jeffrey Ratcliffe &lt;Jeffrey.Ratcliffe@gmail.com>
+           2017-2019 Jeff Breidenbach &lt;jab@debian.org>
+           2017-2022 Alexander Pozdnyakov &lt;almipo@mail.ru>
+License: Apache-2.0
+
+License: Apache-2.0
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the license at
+ .
+    http://www.apache.org/licenses/LICENSE-2.0
+ .
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+ .
+ On Debian systems, the complete text of the Apache 2.0 license can be
+ found in the file
+ `/usr/share/common-licenses/Apache-2.0`.
+</pre></details>
+<script>
+function showProblem(error) {
+ const field=document.getElementById('msg');
+ field.style.color='#942e18';
+ field.textContent='Importer error · '+String(error).slice(0,220)+' · Refresh this tab in Chrome or Edge.';
+}
+window.addEventListener('error',e=>showProblem(e.message));
+window.addEventListener('unhandledrejection',e=>showProblem(e.reason));
+</script><script>
+(async()=>{
+
+                                                        
+
+                                                             
+                                                                    
+                                                     
+                                                                                   
+
+function multiply(m                   , n                   ) {
+  const [a,b,c,d,e,f] = Array.from(m);
+  const [g,h,i,j,k,l] = Array.from(n);
+  return [a*g+c*h, b*g+d*h, a*i+c*j, b*i+d*j, a*k+c*l+e, b*k+d*l+f];
+}
+
+// PDF image operators draw a unit square. Keep coordinates relative to the
+// viewport so canvas resolution limits and page rotation are respected.
+async function readLocalPage(page, ops, small=false) {
+  const viewport = page.getViewport({ scale: 1 });
+  const { width: w, height: h } = viewport;
+  const list = await page.getOperatorList();
+  let matrix = Array.from        (viewport.transform);
+  const stack             = [];
+  const boxes = new Map                    ();
+  let truncated = false;
+  for (let i = 0; i < list.fnArray.length; i++) {
+    const op = list.fnArray[i];
+    const args = list.argsArray[i];
+    if (op === ops.save || op === ops.paintFormXObjectBegin) {
+      stack.push(matrix);
+      if (op === ops.paintFormXObjectBegin && args?.[0]) matrix = multiply(matrix, args[0]);
+    } else if (op === ops.restore || op === ops.paintFormXObjectEnd) {
+      matrix = stack.pop() ?? matrix;
+    } else if (op === ops.transform) {
+      matrix = multiply(matrix, args);
+    } else if (op === ops.paintImageXObject || op === ops.paintInlineImageXObject) {
+      const [a,b,c,d,e,f] = matrix;
+      const x = Math.max(0, (e + Math.min(0,a) + Math.min(0,c)) / w);
+      const y = Math.max(0, (f + Math.min(0,b) + Math.min(0,d)) / h);
+      const width = Math.min(1, (e + Math.max(0,a) + Math.max(0,c)) / w) - x;
+      const height = Math.min(1, (f + Math.max(0,b) + Math.max(0,d)) / h) - y;
+      const area = width * height;
+      // Ignore icons and full-page scans. Never treat a scan as one product.
+      if (!(width >= (small?.035:.08) && height >= (small?.035:.08) && area >= (small?.003:.015) && area < .87)) continue;
+      const key = [x,y,width,height].map(v => v.toFixed(3)).join('/');
+      if (boxes.size >= 40 && !boxes.has(key)) { truncated = true; break; }
+      const imageId = typeof args?.[0] === "string" ? args[0] : undefined;
+      boxes.set(key, { x, y, width, height, imageId, aspect:args[2]?args[1]/args[2]:0 });
+    }
+  }
+
+  const photos               = [...boxes.values()].sort((a,b) => a.y-b.y || a.x-b.x);
+  const codes          = [];
+  const prices          = [];
+  if (photos.length) {
+    const content = await page.getTextContent();
+    for (const item of content.items) {
+      if (!('str' in item)) continue;
+      const value = item.str.trim();
+      const x = (item.transform[4] + item.width / 2);
+      const [px, py] = viewport.convertToViewportPoint(x, item.transform[5]);
+      const position = { x: px/w, y: py/h };
+      const price = value.match(/^(?:₹|Rs\.?|INR)\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?$/i);
+      const code = value.match(/^(?:(?:sku|code|design(?: no\.?)?)\s*[:#-]?\s*)?([a-z]{1,8}[-_/]?\d{3,8}(?:[-_/][a-z0-9]{1,6})?|\d{4,8}-\d{1,4})$/i);
+      if (price) prices.push({ ...position, value: price[1].replace(/,/g,'') + (price[2] ? '.' + price[2] : '') });
+      else if (code) codes.push({ ...position, value: code[1].toUpperCase() });
+    }
+    matchLabels(photos, codes, 'sku');
+    matchLabels(photos, prices, 'price');
+  }
+  return { photos, truncated };
+}
+
+// Only suggest an isolated caption directly below one image. Leave conflicts blank.
+function matchLabels(photos              , labels         , field                 ) {
+  const matches = new Map                      ();
+  for (const label of labels) {
+    const nearby = photos.filter(p => {
+      const gap = label.y - p.y - p.height;
+      return label.x >= p.x && label.x <= p.x + p.width && gap >= -.005 && gap <= .085;
+    });
+    if (nearby.length !== 1) continue;
+    const p = nearby[0];
+    const values = matches.get(p) ?? [];
+    values.push(label.value);
+    matches.set(p, values);
+  }
+  for (const [photo, values] of matches) {
+    if (values.length === 1) photo[field] = values[0];
+  }
+}
+
+function canvasRegion(photo      , canvas                                   )       {
+  const x = Math.round(photo.x * canvas.width);
+  const y = Math.round(photo.y * canvas.height);
+  return { x, y, width: Math.round((photo.x + photo.width) * canvas.width) - x,
+    height: Math.round((photo.y + photo.height) * canvas.height) - y };
+}
+
+async function embeddedPhoto(page      , photo            )                {
+  const id = photo.imageId;
+  if (!id) throw new Error('Missing embedded image on page ' + page.pageNumber);
+  const objects = id.startsWith('g_') ? page.commonObjs : page.objs;
+  const img = await new Promise                                                                            ((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Image decode timeout')), 15000);
+    objects.get(id, (value     ) => { clearTimeout(timer); resolve(value); });
+  });
+  if (!img || !img.width || !img.height || img.width * img.height > 8000000)
+    throw new Error('Invalid image dimensions.');
+  const canvas = document.createElement('canvas');
+  canvas.width = img.width;
+  canvas.height = img.height;
+  try {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas unavailable.');
+    if (img.bitmap) ctx.drawImage(img.bitmap, 0, 0);
+    else {
+      const data = img.data;
+      const pixels = img.width * img.height;
+      if (!data || (data.length !== pixels*3 && data.length !== pixels*4))
+        throw new Error('Unsupported image format on page ' + page.pageNumber);
+      const rgba = ctx.createImageData(img.width, img.height);
+      if (data.length === pixels*4) rgba.data.set(data);
+      else for (let i=0, j=0; i<data.length; i+=3, j+=4) {
+        rgba.data[j]=data[i]; rgba.data[j+1]=data[i+1]; rgba.data[j+2]=data[i+2]; rgba.data[j+3]=255;
+      }
+      ctx.putImageData(rgba, 0, 0);
+    }
+    ctx.globalCompositeOperation='destination-over';
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+    return await new Promise      ((resolve,reject) =>
+      canvas.toBlob(b => b ? resolve(b) : reject(new Error('Image failed')), 'image/jpeg', .92));
+  } finally { canvas.width = canvas.height = 0; }
+}
+
+function labelOf(str){
+ const s=str.trim().toUpperCase().replace(/[–—‑]/g,'-');
+ if(/^(?:PAGE|VOL|VOLUME|QTY|SIZE|PCS|NO|YEAR)\s*[-.:#]?\s*\d+$/.test(s))return;
+ const price=s.match(/^(?:(?:MRP|PRICE)\s*:?\s*(?:(?:₹|RS\.?|INR)\s*)?|₹|RS\.?|INR)\s*([\d,]+(?:\.\d{1,2})?)(?:\s*\/-)?$/);
+ if(price&&Number(price[1].replaceAll(',',''))>0)return {field:'price',value:price[1].replaceAll(',','')};
+ const sku=s.match(/^(?:(?:ITEM|SKU|CODE|REF|DESIGN|ART)(?:\s*NO\.?)?\s*[:#-]?\s*)?([A-Z]{1,10}[-_/ ]?\d{2,10}(?:[-_/]?[A-Z\d]{1,6})?|\d{3,10}[-_/][A-Z\d]{1,6}|\d{4,8})$/);
+ if(sku)return {field:'sku',value:sku[1]};
+}
+function asLabels(items,v){
+ const labels=[];
+ for(const t of items){
+  if(!t.str)continue;
+  const parts=t.str.trim().split(/\s*(?:\||;|\s+(?=(?:MRP|PRICE|INR|RS\.?|₹)\s*[:\d₹]))\s*/i);
+  const found=parts.map(labelOf).filter(Boolean);
+  if(!found.length)continue;
+  const [a,b,,,x,y]=t.transform, len=Math.hypot(a,b)||1;
+  const [cx,cy]=v.convertToViewportPoint(x+t.width*a/(2*len),y+t.width*b/(2*len));
+  for(const label of found)labels.push({...label,x:cx/v.width,y:cy/v.height});
+ }
+ return labels;
+}
+function fromTSV(tsv,w,h){
+ const lines=new Map();
+ for(const row of tsv.trim().split('\n')){
+  const f=row.split('\t');if(f[0]!=='5'||Number(f[10])<43||!f[11])continue;
+  const k=f.slice(1,5).join('-');if(!lines.has(k))lines.set(k,[]);
+  lines.get(k).push({s:f[11],x:+f[6],y:+f[7],w:+f[8],h:+f[9]});
+ }
+ const labels=[];
+ for(const words of lines.values()){
+  for(let i=0;i<words.length;i++){
+   const a=words[i],b=words[i+1],two=b&&/^(RS\.?|INR|MRP|PRICE|SKU|CODE|DESIGN|₹)$/i.test(a.s);
+   const found=labelOf(two?a.s+' '+b.s:a.s);
+   if(found)labels.push({...found,x:(a.x+a.w/2)/w,y:(a.y+a.h/2)/h});
+   if(two)i++;
+  }
+ }
+ return labels;
+}
+function arrange(photos,labels,pair=true){
+ const out=photos.map(p=>({...p}));
+ const codes=labels.filter(l=>l.field==='sku');
+ // A large scene plus an inset swatch and a single nearby label is a possible pair.
+ if(pair&&out.length===2 && codes.length===1){
+  const [big,small]=out.slice().sort((a,b)=>b.width*b.height-a.width*a.height);
+  const l=codes[0];
+  if(big.width*big.height>.44 && small.width*small.height<.28 &&
+     l.x>=small.x-.085 && l.x<=small.x+small.width+.085 && l.y>=small.y-.05 && l.y<=small.y+small.height+.1){
+    const prices=labels.filter(l=>l.field==='price');
+    return [{...small,sku:l.value,roomBox:big,price:prices.length===1?prices[0].value:'',pair:true}];
+  }
+ }
+ for(const key of ['sku','price']){
+  const suggestions=out.map(()=>[]);
+  for(const l of labels.filter(x=>x.field===key)){
+   const distances=out.map((p,i)=>{
+    const dx=Math.max(0,p.x-l.x,l.x-p.x-p.width),dy=Math.max(0,p.y-l.y,l.y-p.y-p.height);
+    return {i,d:Math.hypot(dx,dy)+(l.y<p.y?.026:0)+(dx>0?.016:0)};
+   }).sort((a,b)=>a.d-b.d);
+   if(distances.length&&distances[0].d<(key==='price'?.16:.1)&&(!distances[1]||distances[1].d-distances[0].d>.013))suggestions[distances[0].i].push(l.value);
+  }
+  suggestions.forEach((s,i)=>{
+   const unique=[...new Set(s)];
+   if(unique.length===1&&!out[i][key])out[i][key]=unique[0];
+   if(unique.length>1||(unique.length&&out[i][key]&&out[i][key]!==unique[0])){
+    out[i].conflict=true;out[i][key]='';
+   }
+  });
+ }
+ return out;
+}
+function segments(counts,min,threshold){
+ let start=-1,last=-1;const runs=[];
+ for(let i=0;i<=counts.length+4;i++){
+  if(counts[i]>threshold){if(start<0)start=i;last=i}
+  if(start>=0&&i-last>=4){if(last-start>=min)runs.push([start,last+1]);start=-1}
+ }
+ return runs;
+}
+function scanGrid(canvas){
+ const w=canvas.width,h=canvas.height,pixels=canvas.getContext('2d').getImageData(0,0,w,h).data;
+ const occupied=(x,y)=>{const i=(y*w+x)*4;return pixels[i+3]>100&&Math.min(pixels[i],pixels[i+1],pixels[i+2])<228};
+ const rows=new Uint32Array(h),boxes=[];
+ for(let y=0;y<h;y++)for(let x=0;x<w;x+=3)if(occupied(x,y))rows[y]++;
+ for(const [y,b] of segments(rows,h*.07,w*.025)){
+  const cols=new Uint32Array(w);
+  for(let x=0;x<w;x++)for(let j=y;j<b;j+=3)if(occupied(x,j))cols[x]++;
+  for(const [x,r] of segments(cols,w*.085,(b-y)*.04)){
+   if((r-x)*(b-y)>.012*w*h)boxes.push({x:x/w,y:y/h,width:(r-x)/w,height:(b-y)/h});
+  }
+ }
+ return boxes.length<=40?boxes:[];
+}
+async function raster(page){
+ const v=page.getViewport({scale:1}),viewport=page.getViewport({scale:Math.min(4,1900/Math.max(v.width,v.height))});
+ const c=document.createElement('canvas');c.width=Math.ceil(viewport.width);c.height=Math.ceil(viewport.height);
+ await page.render({canvas:c,canvasContext:c.getContext('2d'),viewport}).promise;return c;
+}
+function blobOf(c,type='image/jpeg'){
+ return new Promise((ok,fail)=>c.toBlob(b=>b?ok(b):fail(Error('Could not export image')),type,.93));
+}
+async function crop(c,box){
+ const r=canvasRegion(box,c),dest=document.createElement('canvas');
+ dest.width=r.width;dest.height=r.height;
+ dest.getContext('2d').drawImage(c,r.x,r.y,r.width,r.height,0,0,r.width,r.height);
+ return blobOf(dest);
+}
+function catalogueLayout(items,v,photos){
+ const text=items.map(t=>(t.str||'')+(t.hasEOL?'\n':' ')).join('').toUpperCase().trim();
+ const captions=[...text.matchAll(/(?:^|\n)\s*([A-Z]{1,8}-\d{2,8})\s+[I|]\s+[^\n]+/g)];
+ if(captions.length===1&&photos.length===2&&/COVERAGE|CARTON/.test(text)){
+  const big=photos.find(b=>b.width>.75&&b.height>.5);
+  if(big&&photos.every(b=>b.y>=big.y-.02&&b.y+b.height<=big.y+big.height+.02)){
+   const x=Math.min(...photos.map(b=>b.x));
+   return {sku:captions[0][1],x,y:big.y,width:Math.max(...photos.map(b=>b.x+b.width))-x,height:big.height,kind:'Room view'};
+  }
+ }
+ const matches=[...text.matchAll(/\b(?:ITEM\s+)?CODE\s*:\s*([^\n]+?)(?=\n|\s+PANEL SIZE|\s+DIMENSION|$)/g)];
+ if(matches.length===1){
+  const fullCode=matches[0][1].replace(/\s+/g,' ').trim();
+  if(!fullCode||fullCode.length>60)return;
+  const mrp=text.match(/\bMRP\s*[-:]?\s*₹?\s*([\d,]+(?:\.\d{1,2})?)/);
+  const area=text.match(/(?:^|\()\s*(\d+(?:\.\d+)?)\s*\/?\s*SQ\.?\s*FT\.?\s*\)/);
+  const info={fullCode,sku:fullCode,price:mrp?.[1].replaceAll(',','')||'',sqft:area?.[1]||''};
+  const scene=photos.filter(b=>b.width>.75&&b.height>.45&&b.y<.1);
+  const inset=photos.filter(b=>b.y>.53&&b.height>.10&&b.width>.18);
+  if(scene.length&&inset.length===1&&(photos.length===2||(/PANEL SIZE/.test(text)&&photos.length===3))){
+   if(/PANEL SIZE/.test(text))info.sku=fullCode.split(/\s+\//)[0].trim();
+   return {...inset[0],...info,roomBox:photos.length===2?scene[0]:{...scene[0],imageId:null},pair:true,kind:'Swatch + room'};
+  }
+  const anchor=items.find(t=>/\bCODE\b/i.test(t.str));
+  if(anchor&&/DIMENSION/.test(text)&&/THICKNESS|MATERIAL/.test(text)){
+   const [x,y]=v.convertToViewportPoint(anchor.transform[4],anchor.transform[5]);
+   const left=x/v.width,top=y/v.height;
+   if(left>.48&&left<.74&&top>.51&&top<.84){
+    return {...info,x:.005,y:.005,width:left-.027,height:.99,kind:'Product crop'};
+   }
+  }
+  if(photos.length>=2&&photos.length<=3&&!/PANEL SIZE/.test(text)&&!/[|]/.test(fullCode)&&!items.some(t=>{const l=labelOf(t.str||'');return l?.field==='sku'&&l.value!==fullCode})){
+   const [main,...views]=photos;
+   return {...main,...info,roomBox:views[0],room2Box:views[1],pair:true,kind:'Grouped photos'};
+  }
+  if(photos.length===1)return {...photos[0],...info,kind:'Product'};
+ }
+ if(/^[A-Z]{1,6}[-_]?\d{1,8}$/.test(text)&&photos.length<=1){
+  const anchor=items.find(t=>t.str?.trim());if(!anchor)return;
+  const [x,y]=v.convertToViewportPoint(anchor.transform[4],anchor.transform[5]);
+  if(Math.abs((x+anchor.width/2)/v.width-.5)<.18&&Math.abs(y/v.height-.5)<.14){
+   return {sku:text,x:.20,y:.15,width:.60,height:.70,kind:'Panel crop',panel:true};
+  }
+ }
+}
+function panelCrop(c,b){
+ // Find long vertical edges on either side of a centred caption.
+ const w=c.width,h=c.height,p=c.getContext('2d').getImageData(0,0,w,h).data;
+ function edge(lo,hi){
+  let max=0,best;
+  for(let x=Math.floor(lo*w);x<hi*w;x++){
+   let score=0;
+   for(let y=Math.floor(h*.22);y<h*.78;y+=5){
+    const a=4*(y*w+x-2);
+    if(Math.abs(p[a]-p[a+16])+Math.abs(p[a+1]-p[a+17])+Math.abs(p[a+2]-p[a+18])>32)score++;
+   }
+   if(score>max){max=score;best=x/w}
+  }
+  return max>h*.065?best:null;
+ }
+ const l=edge(.08,.36),r=edge(.64,.92);
+ if(l&&r&&r-l>.32){b.x=l+.004;b.width=r-l-.008}
+}
+function recoverIndex(rows){
+ const known=new Set(rows.filter(r=>!r.index&&!r.excludedLogo&&r.sku).map(r=>r.sku));
+ let n=0;
+ if(!known.size)return n;
+ for(const r of rows)if(r.index&&r.sku&&!known.has(r.sku)){
+  r.recovered=true;r.method='Index preview';r.review=true;r.checked=false;known.add(r.sku);n++;
+ }
+ return n;
+}
+
+function groupPhotos(boxes,labels,mode='auto'){
+ // A long brand word ending in digits above the entire gallery can resemble a SKU.
+ const top=Math.min(...boxes.map(b=>b.y));
+ if(labels.some(l=>l.field==='sku'&&l.y>=top))labels=labels.filter(l=>!(l.field==='sku'&&l.y<top-.035&&l.y<.15&&/^[A-Z]{7,}\d{1,3}$/.test(l.value)));
+ const ordinary=()=>arrange(boxes,labels);
+ if(mode==='separate')return arrange(boxes,labels,false);
+ if(boxes.length<2)return ordinary();
+ const codes=labels.filter(l=>l.field==='sku');
+ const unique=[...new Set([...codes.map(l=>l.value),...boxes.map(b=>b.sku)].filter(Boolean))];
+ const prices=[...new Set([...labels.filter(l=>l.field==='price').map(l=>l.value),...boxes.map(b=>b.price)].filter(Boolean))];
+ if(boxes.length<=3&&unique.length<=1&&(unique.length||mode==='page')&&prices.length<=1){
+  const existing=ordinary();
+  if(existing.length===1)return existing;
+  const focus=codes[0];
+  const cost=b=>{
+   if(b.sku&&b.sku===unique[0])return -1;
+   if(!focus)return 0;
+   const dx=Math.max(0,b.x-focus.x,focus.x-b.x-b.width);
+   const dy=Math.max(0,b.y-focus.y,focus.y-b.y-b.height);
+   return Math.hypot(dx,dy)+Math.abs(focus.x-b.x-b.width/2)*.08;
+  };
+  const narrow=boxes.filter(b=>b.aspect>0&&b.aspect<.27);
+  const swatch=narrow.length===1&&boxes.some(b=>b.aspect>=1)?narrow[0]:null;
+  const [main,...others]=boxes.slice().sort((a,b)=>Number(b===swatch)-Number(a===swatch)||cost(a)-cost(b));
+  return [{...main,sku:unique[0]||'',price:prices[0]||'',roomBox:others[0],room2Box:others[1],pair:true,kind:'Grouped photos'}];
+ }
+ // Only combine distinct product blocks when every label has a clear row or column.
+ if(unique.length>=2&&codes.length===unique.length&&boxes.length>=2*codes.length&&boxes.length<=3*codes.length){
+  for(const [axis,size] of [['x','width'],['y','height']]){
+   const sorted=codes.slice().sort((a,b)=>a[axis]-b[axis]);
+   if(sorted.some((a,i)=>i&&a[axis]-sorted[i-1][axis]<.14))continue;
+   const bands=sorted.map((c,i)=>({lo:i?(c[axis]+sorted[i-1][axis])/2:0,hi:i+1<sorted.length?(c[axis]+sorted[i+1][axis])/2:1}));
+   const groups=bands.map(({lo,hi})=>boxes.filter(b=>b[axis]>=lo-.015&&b[axis]+b[size]<=hi+.015));
+   if(groups.flat().length!==boxes.length||groups.some(g=>g.length<2||g.length>3))continue;
+   const result=groups.map((g,i)=>groupPhotos(g,labels.filter(l=>l[axis]>=bands[i].lo&&l[axis]<bands[i].hi),'auto'));
+   if(result.every((a,i)=>a.length===1&&a[0].sku===sorted[i].value))return result.flat();
+  }
+ }
+ return ordinary();
+}
+const photoRoles=['design','room','room2','detail'];
+const roleNames={design:'Product',room:'Room 1',room2:'Room 2',detail:'Detail'};
+function photoCount(r){return photoRoles.filter(k=>r[k]).length+(r.variants?.length||0)}
+function photoSource(r,k){return r.photoPages?.[k]??r.page}
+function attachPhoto(r,other,k){
+ if(r===other||r[k]||r.doc!==other.doc||other.hiddenPhoto||photoCount(other)!==1||r.hiddenPhoto)return false;
+ r[k]=other.design;r[k+'Hash']=other.hash;
+ r.photoPages={...r.photoPages,[k]:photoSource(other,'design')};
+ other.hiddenPhoto=true;other.checked=false;
+ r.review=true;
+ return true;
+}
+function mergeRepeated(rows){
+ const bySku=new Map();
+ for(const r of rows){
+  if(r.variants||!r.sku||r.index||r.excludedLogo||r.hiddenPhoto||r.ocr||r.conflict)continue;
+  const k=JSON.stringify([r.doc,r.sku]);
+  if(!bySku.has(k))bySku.set(k,[]);
+  bySku.get(k).push(r);
+ }
+ for(const group of bySku.values()){
+  if(group.length<2||group.reduce((n,r)=>n+photoCount(r),0)>3)continue;
+  if(['price','sqft','fullCode'].some(k=>new Set(group.map(r=>r[k]).filter(Boolean)).size>1))continue;
+  if(new Set(group.map(r=>r.page)).size!==group.length)continue;
+  if(group.some(r=>r.detail))continue;
+  const [base,...rest]=group.sort((a,b)=>photoCount(b)-photoCount(a)||Number(b.checked)-Number(a.checked));
+  const hashes=group.flatMap(r=>[r.hash,r.roomHash]).filter(Boolean);
+  if(new Set(hashes).size<hashes.length)continue;
+  for(const item of rest){
+   if(attachPhoto(base,item,base.room?'room2':'room')){
+    base.price ||= item.price;base.sqft ||= item.sqft;base.fullCode ||= item.fullCode;
+    base.method='Same SKU';base.checked ||= !base.ocr&&!!base.sku;
+   }
+  }
+ }
+}
+function shadeName(r,g,b){
+ const hi=Math.max(r,g,b),lo=Math.min(r,g,b),delta=hi-lo,level=(hi+lo)/2;
+ if(hi<42)return 'Black';
+ if(delta<13)return level>239?'White':level>196?'Light grey':level<85?'Charcoal':'Grey';
+ const hue=((hi===r?(g-b)/delta:hi===g?2+(b-r)/delta:4+(r-g)/delta)*60+360)%360;
+ if(hue>=17&&hue<58&&level>177&&delta<74)return level>214?'Cream':'Beige';
+ if(hue>=12&&hue<52&&level<130)return 'Brown';
+ if(hue<16||hue>=340)return level>160?'Pink':'Red';
+ if(hue<40)return 'Orange';
+ if(hue<68)return 'Yellow';
+ if(hue<165)return 'Green';
+ if(hue<192)return 'Teal';
+ if(hue<255)return 'Blue';
+ if(hue<300)return 'Purple';
+ return 'Pink';
+}
+function palette(pixels){
+ const buckets=new Map();
+ for(let i=0;i<pixels.length;i+=4){
+  if(pixels[i+3]<128)continue;
+  const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+  const key=shadeName(r,g,b),c=buckets.get(key)||{key,n:0,r:0,g:0,b:0};
+  c.n++;c.r+=r;c.g+=g;c.b+=b;buckets.set(key,c);
+ }
+ const list=[...buckets.values()].sort((a,b)=>b.n-a.n);
+ const rgb=list.slice(0,3).map(c=>'#'+[c.r,c.g,c.b].map(v=>Math.round(v/c.n).toString(16).padStart(2,'0')).join(''));
+ return {shade:list[0]?.key||'',swatches:rgb};
+}
+function visualInfo(px,w,h){
+ const n=96,grid=new Uint8Array(144),lum=new Float32Array(n*n),rgb=[0,0,0];
+ let white=0,contrast=0,total=0,energy=0;
+ const cols=new Uint16Array(n),rows=new Uint16Array(n);
+ for(let i=0;i<lum.length;i++){
+  const x=i%n,y=Math.floor(i/n),j=i*4;
+  const value=(px[j]*.3+px[j+1]*.59+px[j+2]*.11);
+  lum[i]=value;total+=value;energy+=value*value;
+  for(let c=0;c<3;c++)rgb[c]+=px[j+c];
+  if(Math.min(px[j],px[j+1],px[j+2])>=244||px[j+3]<50)white++;
+  else {cols[x]++;rows[y]++}
+  if(x&&y)contrast+=Math.abs(value-lum[i-1])+Math.abs(value-lum[i-n]);
+ }
+ const len=lum.length;
+ const spread=Math.sqrt(Math.max(0,energy/len-(total/len)**2));
+ for(let y=0;y<12;y++)for(let x=0;x<12;x++){
+  let sum=0;
+  for(let j=0;j<8;j++)for(let i=0;i<8;i++)sum+=lum[(8*y+j)*n+8*x+i];
+  grid[y*12+x]=Math.round(sum/64);
+ }
+ function edge(a){
+  let i=0;while(i<n&&a[i]===0)i++;
+  return i>=3&&i<=24?(i-1)/n:0;
+ }
+ const l=edge(cols),r=edge(cols.reverse()),t=edge(rows),b=edge(rows.reverse());
+ const trim=(l+r+t+b>0&&white/len<.85&&(1-l-r)*(1-t-b)>.6)?{x:l,y:t,width:1-l-r,height:1-t-b}:null;
+ const resolution=Math.min(70,Math.round(Math.min(w,h)*70/1000));
+ const detail=Math.min(30,Math.round(contrast/(2*len)*3));
+ return {rgb:rgb.map(v=>Math.round(v/len)),grid,white:white/len,spread,trim,resolution,detail,score:resolution+detail};
+}
+function matchScore(a,b){
+ const x=a.vision,y=b.vision;
+ if(!x||!y||Math.min(x.spread,y.spread)<9)return 0;
+ if(Math.abs(Math.log((a.photoWidth/a.photoHeight)/(b.photoWidth/b.photoHeight)))>.12)return 0;
+ const delta=x.rgb.reduce((s,v,i)=>s+Math.abs(v-y.rgb[i]),0)/3;
+ if(delta>22)return 0;
+ let err=0;
+ for(let i=0;i<x.grid.length;i++){
+  err+=Math.abs(x.grid[i]-y.grid[i]);if(err>144*12)return 0;
+ }
+ return Math.max(0,Math.min(99,Math.round(100-err/144-delta*.45)));
+}
+let prevVisualRows=[],prevVisualKeys=[];
+function refreshVisual(rows){
+ const products=rows.filter(r=>!r.index&&!r.hiddenPhoto&&!r.excludedLogo&&r.vision);
+ if(products.length===prevVisualRows.length&&products.every((r,i)=>r===prevVisualRows[i]&&r.vision===prevVisualKeys[i]))return;
+ prevVisualRows=products;prevVisualKeys=products.map(r=>r.vision);
+ const bins=new Map();
+ for(const a of products){
+  a.similarId=null;a.similarity=0;a.logoHint=false;
+  const bucket=Math.floor(a.vision.rgb.reduce((s,n)=>s+n,0)/72);
+  for(let k=bucket-1;k<=bucket+1;k++){
+   for(const b of bins.get(k)||[]){
+    const rank=a.hash&&b.hash===a.hash?100:matchScore(a,b);
+    if(rank<89)continue;
+    if(rank>a.similarity){a.similarity=rank;a.similarId=b.id}
+    if(rank>b.similarity){b.similarity=rank;b.similarId=a.id}
+    if(a.doc===b.doc&&a.page!==b.page&&rank>=96){
+     for(const p of [a,b])if(p.vision.white>.49&&photoCount(p)===1&&!p.sku)p.logoHint=true;
+    }
+   }
+  }
+  if(!bins.has(bucket))bins.set(bucket,[]);
+  bins.get(bucket).push(a);
+ }
+}
+function publicListing(r){
+ const v=contentFor(r),label=r.shopCode||'';
+ return {name:r.titleEdit||[colourOf(r),v.design,r.category,label].filter(Boolean).join(' '),description:v.description,code:label};
+}
+function galleryPage(cards){
+ const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Walldecor99 | Collection</title><style>body{max-width:1320px;margin:auto;padding:4vw;background:#f6f5ee;color:#173d34;font:15px/1.5 system-ui}h1{font:44px Georgia}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));gap:22px}article{background:white;border-radius:16px;padding:16px;overflow-wrap:anywhere}img{width:100%;height:280px;object-fit:contain;background:#f6f5ee}a:not(:first-child) img{width:32%;height:90px}h2{font:25px Georgia}#photoGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:16px;margin:15px 0}#photoGrid figure{margin:0;min-width:0;overflow-wrap:anywhere}#photoGrid img{height:38vh;background:#f6f5ef;border-radius:8px}#photoGrid figcaption{font:20px Georgia;margin:8px 0}#photoGrid .mini img{height:80px;width:31%;margin:1%;cursor:pointer}#photoReview footer{position:sticky;top:0;background:white;padding:6px}#photoAction{position:sticky;bottom:0}.visualBar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;background:#edf3ee;padding:8px;border-radius:9px;margin-top:8px}.visualBar button{font-size:12px;padding:6px}.visualBar small{color:#235644}#photoHelp{font-size:13px}</style><header>WALLDECOR99</header><h1>Design collection</h1><main>'+cards.map(c=>'<article><div>'+c.photos.map((p,i)=>'<a href="'+safe(p)+'"><img loading="lazy" alt="'+safe(c.name)+' photo '+(i+1)+'" src="'+safe(p)+'"></a>').join('')+'</div><h2>'+safe(c.name)+'</h2><p>'+safe(c.description)+'</p></article>').join('')+'</main></html>';
+}
+
+async function measureMain(r){
+ if(!r.design||r.hiddenPhoto||r.excludedLogo||(r.swatches&&r.vision&&r.visualPattern!==undefined))return;
+ const source=r.design;let photo;
+ try{
+  photo=await createImageBitmap(source);
+  if(r.design!==source)return;
+  const c=document.createElement('canvas');c.width=c.height=48;
+  const ctx=c.getContext('2d',{willReadFrequently:true});
+  ctx.drawImage(photo,photo.width*.05,photo.height*.05,photo.width*.9,photo.height*.9,0,0,48,48);
+  const full=document.createElement('canvas');full.width=full.height=96;
+  const fc=full.getContext('2d');fc.drawImage(photo,0,0,96,96);
+  r.vision=visualInfo(fc.getImageData(0,0,96,96).data,photo.width,photo.height);
+  const px=ctx.getImageData(0,0,48,48).data;r.visualPattern=stripePattern(px);Object.assign(r,palette(px),{photoWidth:photo.width,photoHeight:photo.height});
+ }catch{if(r.design===source)r.swatches=[]}
+ finally{photo?.close?.()}
+}
+const patterns=[
+ ['Kids & nursery',/\b(kids?|childrens?|nursery|cartoons?|dinosaurs?)\b|बच्चों|कार्टून/i],
+ ['Floral',/\b(florals?|flowers?|blossoms?|roses?|petals?)\b|फूल|पुष्प/i],
+ ['Botanical',/\b(botanical|leaves|leaf|palm|foliage|tropical|ferns?)\b|पत्तियाँ/i],
+ ['Marble',/\bmarble\b|मार्बल|संगमरमर/i],
+ ['Wood grain',/\b(wood|wooden|timber|oak|walnut|teak|woodgrain)\b|लकड़ी/i],
+ ['Nature',/\b(nature|scenic|mountains?|forests?|landscapes?|ocean|jungle)\b|पहाड़|जंगल/i],
+ ['Stripes',/\b(stripes?|striped)\b|धारीदार/i],
+ ['Geometric',/\b(geometric|chevron|hexagon|herringbone|lattice|art deco)\b|ज्यामितीय/i],
+ ['Stone & brick',/\b(stone|bricks?|slate|concrete)\b|पत्थर|ईंट/i],
+ ['Abstract',/\babstract\b|अमूर्त/i],
+ ['Damask',/\b(damask|baroque)\b|डैमास्क/i],
+ ['Textured',/\b(linen|textured|weave|woven)\b|टेक्सचर/i],
+ ['Indian art',/\b(pichwai|madhubani|warli|mandala)\b|पिछवाई|मधुबनी/i],
+ ['Fluted',/\b(fluted|grooved)\b/i],
+ ['Roller',/\broller\b/i],['Zebra',/\bzebra\b/i],['Frosted',/\bfrosted\b/i],
+ ['Mosaic',/\bmosaic\b/i],['3D',/\b3[ -]?d\b/i]
+];
+const categoryKeys={'Wallpaper':'wallpaper','Customized wallpaper':'customized-wallpaper','Wall panels':'wall-panels','Blinds':'blinds','Flooring':'flooring','UV marble sheet':'uv-marble-sheets','Glass film':'glass-film','Artificial plants':'artificial-plants','Green walls':'artificial-plants-green-walls','Artificial grass':'artificial-grass'};
+function textPattern(s){
+ const clean=String(s||'').replace(/[_-]/g,' ');
+ const hits=patterns.filter(([,test])=>test.test(clean)).map(([name])=>name);
+ const themes=hits.filter(h=>h!=='3D');
+ return themes.length>1?'':hits[0]||'';
+}
+function stripePattern(px){
+ const x=new Array(48).fill(0),y=x.slice();
+ for(let i=0;i<2304;i++){
+  const l=(px[4*i]*.3+px[4*i+1]*.59+px[4*i+2]*.11)/48;
+  x[i%48]+=l;y[Math.floor(i/48)]+=l;
+ }
+ const range=a=>Math.max(...a)-Math.min(...a);
+ const a=range(x)>range(y)?x:y,b=a===x?y:x;
+ if(range(a)<30||range(a)<4*range(b))return '';
+ let last=0,edges=0;
+ const mid=(Math.max(...a)+Math.min(...a))/2;
+ for(const v of a){const side=v>mid+6?1:v<mid-6?-1:0;if(side){if(last&&last!==side)edges++;last=side}}
+ return edges>=5?'Stripes':'';
+}
+function suggestion(r){
+ for(const [name,src] of [[r.titleEdit,'Name'],[r.pagePattern,'PDF text'],[textPattern(r.file),'PDF file'],[r.visualPattern,'Photo']]){
+  const value=src==='Name'?textPattern(name):name;
+  if(value)return {value,src};
+ }
+ return {value:'',src:'Choose a pattern'};
+}
+function styleOf(r){return r.patternEdit??suggestion(r).value}
+function contentFor(r){
+ const design=styleOf(r),colour=colourOf(r),cat=r.category||'Product';
+ const code=r.shopCode||'';
+ const title=[colour,design&&!cat.toLowerCase().includes(design.toLowerCase())?design:'',cat,code].filter(Boolean).join(' ');
+ const parts=[design?design+' design':'',colour?colour.toLowerCase()+' tones':''].filter(Boolean);
+ const line=cat+(parts.length?' with '+parts.join(' and '):'')+'.';
+ const desc=line+(r.room?' See the room preview for a sense of scale.':'')+(code?' Quote '+code+' when enquiring about this design.':'');
+ const seo=title.length<=47?title+' | Walldecor99':title.slice(0,60).trim();
+ const tags=[...new Set((r.tagsEdit??[cat,design,colour].filter(Boolean).join(', ')).split(',').map(s=>s.trim()).filter(Boolean))];
+ return {subcategory:design,design,description:r.descriptionEdit??desc,seoTitle:r.seoEdit??seo,styleTags:tags,patternSource:r.patternEdit!==undefined?'Manual':suggestion(r).src};
+}
+
+function colourOf(r){return r.colourEdit??r.shade??''}
+function productTitle(r){
+ return r.titleEdit||[colourOf(r),r.category,r.sku||r.shopCode||('P'+r.page+'-'+r.id)].filter(Boolean).join(' ');
+}
+function isSmall(r){return !!r.photoWidth&&Math.min(r.photoWidth,r.photoHeight)<500}
+function codePlan(rows,prefix,all){
+ const used=new Set(all.flatMap(r=>[r.shopCode,r.sku]).filter(Boolean).map(s=>s.toUpperCase()));
+ const result=[];
+ for(const r of rows){
+  if(r.shopCode||r.index||r.hiddenPhoto||r.excludedLogo)continue;
+  const base=prefix+'-'+String(r.page).padStart(3,'0');
+  let key=base,n=1;while(used.has(key))key=base+'-'+(++n);
+  used.add(key);result.push([r,key]);
+ }
+ return result;
+}
+
+function makeMain(r,k){
+ delete r.original;delete r.vision;delete r.similarId;delete r.logoHint;delete r.visualPattern;delete r.swatches;delete r.shade;delete r.photoWidth;delete r.photoHeight;
+ const pages={...r.photoPages,design:photoSource(r,k),[k]:photoSource(r,'design')};
+ [r.design,r[k]]=[r[k],r.design];[r.hash,r[k+'Hash']]=[r[k+'Hash'],r.hash];
+ r.photoPages=pages;r.page=pages.design;r.review=true;
+}
+function splitPhoto(r,k,id){
+ const part={supplier:r.supplier,doc:r.doc,file:r.file,page:photoSource(r,k),category:r.category,id,design:r[k],hash:r[k+'Hash'],checked:false,sku:'',price:'',method:'Separated',review:true};
+ r[k]=null;r[k+'Hash']=null;if(r.photoPages)delete r.photoPages[k];
+ if(k==='room'&&r.room2){
+  r.room=r.room2;r.roomHash=r.room2Hash;r.photoPages={...r.photoPages,room:photoSource(r,'room2')};
+  r.room2=null;r.room2Hash=null;delete r.photoPages.room2;
+ }
+ r.review=true;return part;
+}
+function roomDesignPages(rows,explicit=false){
+ const pages=new Map(),counts=new Map(),plans=[];
+ for(const r of rows){
+  if(r.linkedRoom||r.index||r.hiddenPhoto||r.excludedLogo)continue;
+  const key=r.doc+'-'+r.page;
+  if(!pages.has(key))pages.set(key,[]);
+  pages.get(key).push(r);
+ }
+ for(const group of pages.values()){
+  if(group.length!==3||group.some(r=>photoCount(r)!==1))continue;
+  const last=group[2];
+  if(last.hash)counts.set(last.doc+':'+last.hash,(counts.get(last.doc+':'+last.hash)||0)+1);
+ }
+ for(const group of pages.values()){
+  if(group.length<2||group.length>3||group.some(r=>r.conflict||r.recovered||photoCount(r)!==1))continue;
+  const [room,design,logo]=group;
+  if(['sku','price','category','sqft','fullCode'].some(k=>new Set(group.map(r=>r[k]).filter(Boolean)).size>1))continue;
+  if(logo&&(logo.sku||logo.price||logo.sqft||logo.fullCode))continue;
+  if(!explicit){
+   if(!logo||!logo.hash||(counts.get(logo.doc+':'+logo.hash)||0)<2||group.some(r=>r.sku||r.price||r.checked))continue;
+   if(logo.hash===room.hash||logo.hash===design.hash||room.hash===design.hash)continue;
+  }
+  plans.push({room,design,logo})
+ }
+ return plans;
+}
+function useRoomDesign(plans){
+ for(const {room,design,logo} of plans){
+  if(!attachPhoto(design,room,'room'))continue;
+  for(const key of ['sku','price','sqft','fullCode'])design[key] ||= room[key];
+  design.method='Design + room';design.review=true;
+  design.checked=false;
+  if(logo){logo.excludedLogo=true;logo.checked=false}
+ }
+}
+
+function pageCandidates(rows,allowUnlabelled){
+ const byPage=new Map(),ready=[];
+ for(const r of rows){
+  if(r.linkedRoom||r.hiddenPhoto||r.index||r.excludedLogo)continue;
+  const id=r.doc+'-'+r.page;
+  if(!byPage.has(id))byPage.set(id,[]);
+  byPage.get(id).push(r);
+ }
+ for(const list of byPage.values()){
+  if(list.length<2||list.some(r=>r.conflict||r.detail)||list.reduce((a,r)=>a+photoCount(r),0)>3)continue;
+  if(['sku','price','category','sqft','fullCode'].some(k=>new Set(list.map(r=>r[k]).filter(Boolean)).size>1))continue;
+  if(!allowUnlabelled&&!list.some(r=>r.sku))continue;
+  ready.push(list.sort((a,b)=>photoCount(b)-photoCount(a)||Number(!!b.sku)-Number(!!a.sku)||Number(b.checked)-Number(a.checked)));
+ }
+ return ready;
+}
+function combinePage([base,...others]){
+ const selected=base.checked||others.some(r=>r.checked);
+ for(const item of others){
+  if(attachPhoto(base,item,base.room?'room2':'room')){
+   for(const key of ['sku','price','sqft','fullCode'])base[key] ||= item[key];
+  }
+ }
+ base.method='Grouped page';base.checked=!!selected;base.review=true;
+}
+
+function colourGroup(boxes,labels,manual=false){
+ const area=b=>b.width*b.height;
+ const [main,...rest]=manual?boxes:[...boxes].sort((a,b)=>area(b)-area(a));
+ if(!main||!rest.length||rest.length>3)return;
+ if(!manual){
+  if(area(main)<.09||area(main)<2.1*area(rest[0]))return;
+  if(rest.length>1){
+   const close=(key,size)=>rest.every(b=>Math.abs(b[key]-rest[0][key])<=.035&&Math.abs(b[size]/rest[0][size]-1)<.32);
+   if(!close('x','width')&&!close('y','height'))return;
+   if(area(rest.at(-1))<area(rest[0])*.48)return;
+  }
+  rest.sort((a,b)=>Math.abs(a.y-b.y)<.025?a.x-b.x:a.y-b.y);
+  for(const [i,a] of rest.entries())for(const b of [main,...rest.slice(0,i)]){
+   const overlap=k=>Math.max(0,Math.min(a[k]+a[k==='x'?'width':'height'],b[k]+b[k==='x'?'width':'height'])-Math.max(a[k],b[k]));
+   if(overlap('x')*overlap('y')>.08*area(a))return;
+  }
+ }
+ const codes=[...new Set(labels.filter(l=>l.field==='sku'&&l.value!=='WALLDECOR99').map(l=>l.value))];
+ const prices=[...new Set(labels.filter(l=>l.field==='price').map(l=>l.value))];
+ return {...main,sku:codes.length===1?codes[0]:'',price:prices.length===1?prices[0]:'',colourBoxes:rest,kind:'Main + colours',conflict:codes.length>1||prices.length>1};
+}
+function colourGrid(c){
+ const w=c.width,h=c.height,p=c.getContext('2d').getImageData(0,0,w,h).data;
+ const hits=(x,y)=>{const i=(y*w+x)*4;return Math.min(p[i],p[i+1],p[i+2])<238};
+ function split(b,depth){
+  const {x,y,width,height}=b;
+  if(depth<4)for(const vertical of [true,false]){
+   const len=vertical?width:height,cross=vertical?height:width,counts=new Uint32Array(len);
+   for(let i=0;i<len;i++)for(let j=0;j<cross;j+=3)if(hits(x+(vertical?i:j),y+(vertical?j:i)))counts[i]++;
+   const runs=segments(counts,(vertical?w:h)*.04,cross*.016);
+   if(runs.length>1&&runs.length<=8)return runs.flatMap(([a,z])=>split(vertical?{x:x+a,y,width:z-a,height}:{x,y:y+a,width,height:z-a},depth+1));
+   if(runs.length===1&&runs[0][1]-runs[0][0]<len*.97){
+    const [a,z]=runs[0];return split(vertical?{x:x+a,y,width:z-a,height}:{x,y:y+a,width,height:z-a},depth+1);
+   }
+  }
+  if(width*height<w*h*.005||width<w*.05||height<h*.05)return [];
+  return [{x:x/w,y:y/h,width:width/w,height:height/h}];
+ }
+ return split({x:0,y:0,width:w,height:h},0);
+}
+
+function evenSamples(boxes){
+ const row=boxes.filter(b=>b.height>=.22&&b.width>=.055&&b.width*b.height>=.022).sort((a,b)=>a.x-b.x);
+ if(row.length<2)return;
+ const first=row[0];
+ if(row.some((b,i)=>Math.abs(b.y-first.y)>.045||Math.abs(b.height-first.height)>.06||Math.abs(b.width/first.width-1)>.19||i&&b.x<row[i-1].x+row[i-1].width-.006))return;
+ if(row.at(-1).x+row.at(-1).width-first.x<.46)return;
+ return row.map(({x,y,width,height})=>({x,y,width,height}));
+}
+function targets(p){return p.detected?p.detected.boxes.map((_,i)=>p.links?.[i]??p.from??0):[]}
+function rooms12(list){return list.filter(q=>q.layout?.role==='room'&&!q.blocked&&!q.error)}
+function refresh12(list){
+ for(const q of rooms12(list)){
+  const pages=list.filter(p=>targets(p).includes(q.num));
+  q.paired=pages[0]?.num;
+  q.why=pages.length?'Colours · p. '+pages.map(p=>p.num).join(', '):'No colours linked';
+  q.kind=q.layout.split?'2 room views':'Room view';q.action='Review';
+ }
+ for(const p of list.filter(p=>p.detected)){
+  const links=[...new Set(targets(p))];
+  p.kind=p.detected.boxes.length===1?'Single colour':p.detected.boxes.length+' colour samples';
+  p.why=links.includes(0)?'Choose a room':'Room · p. '+links.join(', ');
+  p.action='Review';
+ }
+}
+function suggest11(list,explicit){
+ const ok=new Set();
+ for(const p of list){
+  const intro=p.num<=2&&!p.nativeCode&&p.layout?.role!=='room'&&!p.colourWords&&
+    (p.text.trim().split(/\s+/).length>=14||explicit&&p.count<2&&(p.flatCover||p.introLines)||/pearl\s+melo|about us|introduction/i.test(p.text));
+  if(p.error||p.action==='Skip'||intro||['Index','Specifications','Contact details','Company profile'].includes(p.kind)){
+   p.blocked=true;delete p.layout;
+   if(intro){Object.assign(p,{kind:p.num===1?'Cover':'Introduction',why:'Heading or paragraph · no product code',action:'Skip',include:false})}
+   continue;
+  }
+  if(!p.layout&&p.samples)p.layout={role:'colours',boxes:p.samples,dynamic:true};
+  if(!p.layout&&p.roomCandidate)p.layout={role:'room',full:true,split:false};
+  if(p.layout?.role==='colours')p.detected=p.layout;
+ }
+ for(let i=1;i<list.length;i++){
+  const a=list[i-1],b=list[i];
+  if(a.roomCandidate&&a.layout?.role==='colours'&&!a.samples&&!a.colourWords&&b.samples&&b.colourWords){delete a.detected;a.layout={role:'room',full:true,split:false}}
+ }
+ const ordered=list.map((p,i)=>[list[i-1],p]).filter(([a,b])=>a?.layout?.role==='room'&&b.detected);
+ for(const [a,b] of ordered){
+  if(explicit||(!a.layout.full&&!b.layout.dynamic)||b.colourWords||ordered.length>=2){
+   ok.add(a);ok.add(b);
+   for(let j=b.num;j<list.length&&list[j].detected;j++)ok.add(list[j]);
+  }
+ }
+ for(const p of list){
+  if(!ok.has(p)&&!explicit){delete p.layout;delete p.detected}
+  if(p.layout)p.include=true;
+ }
+ const rooms=rooms12(list);
+ for(const p of list.filter(p=>p.detected)){
+  const q=rooms.filter(r=>r.num<p.num).at(-1)||rooms[0];
+  p.from=q?.num||0;p.links=p.detected.boxes.map(()=>p.from);
+ }
+ refresh12(list);
+}
+function changePair(list,p,source,i){
+ if(source&&!rooms12(list).some(q=>q.num===source))return false;
+ p.links=targets(p);
+ if(i==null){p.from=source;p.links.fill(source)}else p.links[i]=source;
+ refresh12(list);return true;
+}
+function activePairs(list,chosen){
+ const rooms=new Set(rooms12(list).filter(q=>chosen.has(q)).map(q=>q.num));
+ return list.filter(p=>chosen.has(p)&&targets(p).some(v=>rooms.has(v)));
+}
+function checkLinks12(list,chosen){
+ const rooms=new Set(rooms12(list).filter(q=>chosen.has(q)).map(q=>q.num));
+ const links=list.filter(p=>chosen.has(p)).flatMap(targets);
+ const counts=new Map();let missing=0;
+ for(const link of links)if(!rooms.has(link))missing++;else counts.set(link,(counts.get(link)||0)+1);
+ return {missing,counts,total:links.length};
+}
+function intro12(c,p){
+ const w=c.width,h=c.height,d=c.getContext('2d').getImageData(0,0,w,h).data;
+ const v=(x,y)=>d[(y*w+x)*4+1];
+ let flat=0,n=0,lines=0,active=false;
+ for(let y=2;y<h-2;y++){
+  let edges=0;
+  for(let x=2;x<w-2;x++){
+   if(x<w*.2||x>w*.8){n++;if(Math.abs(v(x,y)-v(5,5))<12)flat++}
+   if(Math.abs(v(x-1,y)-v(x+1,y))>24)edges++;
+  }
+  if(edges>w*.12&&!active)lines++;
+  active=edges>w*.12;
+ }
+ p.flatCover=p.num===1&&flat/n>.92&&!p.samples&&p.white<.7;
+ p.introLines=p.num===2&&!p.samples&&!(p.layout?.boxes?.length>=3)&&lines>=4&&p.white>.1;
+}
+function merge12(base,next){
+ base.variants.push({image:next.design,name:'Colour '+(base.variants.length+2),sku:next.sku,page:next.page},...next.variants);
+ base.variants.forEach((v,i)=>{if(/^Colour \d+$/.test(v.name))v.name='Colour '+(i+2)});
+ base.review=true;base.checked=false;
+}
+function meloShape(c){
+ const w=c.width,h=c.height,g=c.getContext('2d'),p=g.getImageData(0,0,w,h).data;
+ if(w/h<1.2||w/h>1.7)return;
+ const value=(x,y)=>{const i=4*(y*w+x);return (p[i]+p[i+1]+p[i+2])/3};
+ const dark=x=>{let n=0;for(let i=0;i<80;i++)if(value(x,Math.floor(h*(.06+i*.011)))<55)n++;return n};
+ const across=y=>{let n=0;for(let i=0;i<80;i++)if(value(Math.floor(w*(.06+i*.011)),y)<55)n++;return n};
+ if([.01,.99].every(a=>dark(Math.floor(a*w))>65&&across(Math.floor(a*h))>65)){
+  let split=false;
+  for(let x=Math.floor(.488*w);x<=.512*w;x++)if(dark(x)>73)split=true;
+  return {role:'room',split}
+ }
+ function peak(x){
+  let best=0,at=0;
+  for(let a=Math.round(w*(x-.021));a<=w*(x+.021);a++){
+   let score=0;
+   for(let k=0;k<60;k++){
+    const y=Math.round(h*(.32+.006*k));score+=Math.min(40,Math.abs(value(a-1,y)-value(a+1,y)));
+   }
+   if(score>best){best=score;at=a}
+  }
+  return {x:at/w,score:best/60}
+ }
+ for(const centers of [[.21,.5,.79],[.355,.645],[.25,.75]]){
+  const bounds=centers.map(x=>[peak(x-.129),peak(x+.129)]);
+  if(!bounds.every(([l,r])=>Math.min(l.score,r.score)>7&&r.x-l.x>.226&&r.x-l.x<.296))continue;
+  if(![.045,.952].every(x=>Array.from({length:15},(_,i)=>value(Math.floor(w*x),Math.floor(h*(.2+i*.04)))).filter(v=>v>162).length>=12))continue;
+  const boxes=bounds.map(([l,r],i)=>{
+   const left=Math.max(l.x-.005,centers[i]-.139),right=Math.min(r.x+.005,centers[i]+.139);
+   return {x:left,y:.174,width:right-left,height:.647};
+  });
+  return {role:'colours',boxes}
+ }
+}
+function joinMelo(list){
+ for(const [i,p] of list.entries()){
+  if(p.layout?.role!=='colours')continue;
+  const prev=list[i-1],room=prev?.layout?.role==='room'&&prev.num===p.num-1;
+  if(room)Object.assign(prev,{kind:prev.layout.split?'2 room views':'Room view',action:'Review',include:true,why:'Linked to page '+p.num,paired:p.num});
+  Object.assign(p,{kind:p.layout.boxes.length+' colour samples',action:'Review',include:true,why:room?'Room on page '+prev.num:'Check main colour',from:room?prev.num:null});
+ }
+}
+async function meloRow(page,layout,scene,ocr,mainIndex=0){
+ const canvas=await raster(page),view=page.getViewport({scale:1});
+ const labels=asLabels((await page.getTextContent()).items,view);
+ let used=false;
+ if(ocr&&labels.filter(t=>t.field==='sku').length<layout.boxes.length){
+  try{labels.push(...await ocr(canvas));used=true}catch{}
+ }
+ const items=[];
+ for(const [j,b] of layout.boxes.entries()){
+  const codes=[...new Set(labels.filter(t=>t.field==='sku'&&t.y>b.y+b.height-.008&&t.y<Math.min(1,b.y+b.height+.18)&&t.x>b.x&&t.x<b.x+b.width).map(t=>t.value))];
+  items.push({image:await crop(canvas,b),sku:codes.length===1?codes[0]:'',name:'Colour '+(j+1)});
+ }
+ if(mainIndex>0&&mainIndex<items.length)items.unshift(items.splice(mainIndex,1)[0]);
+ const [main,...variants]=items;
+ const row={design:main.image,sku:main.sku,price:'',variants,review:true,checked:false,method:layout.dynamic?'Colour set':'MELO · colours',ocr:used};
+ if(scene){
+  const split=scene.layout.split;
+  if(scene.layout.full){
+   row.room=await crop(scene.canvas,{x:0,y:0,width:split?.5:1,height:1});
+   if(split)row.room2=await crop(scene.canvas,{x:.5,y:0,width:.5,height:1});
+  }else{
+  row.room=await crop(scene.canvas,{x:.019,y:.028,width:split?.472:.962,height:.944});
+  if(split)row.room2=await crop(scene.canvas,{x:.509,y:.028,width:.472,height:.944});
+  }
+  row.photoPages={room:scene.num,room2:scene.num};
+ }
+ return row;
+}
+
+async function inspect(page,ops,ocr,template,mode='auto'){
+ const want=mode==="colours";const {photos,truncated}=await readLocalPage(page,ops,want);
+ const items=(await page.getTextContent()).items;
+ const text=items.map(t=>t.str||'').join(' ');
+ const index=/\b(?:index|contents)\b/i.test(text)&&photos.length>=4;
+ let labels=asLabels(items,page.getViewport({scale:1})),c;
+ const render=async()=>c??(c=await raster(page));
+ let boxes=template?.length?template:photos;
+ const special=!want&&mode!=='bloom'&&mode!=='separate'&&!template?.length&&!index&&catalogueLayout(items,page.getViewport({scale:1}),photos);
+ if(special){boxes=[special];if(special.panel)panelCrop(await render(),special)}
+ const autoGrid=!boxes.length;
+ if(autoGrid)boxes=scanGrid(await render());
+ if(!boxes.length&&!want)return {rows:[],note:'Manual crop needed'};
+ let used=false,issue='';
+ if(mode!=='bloom'&&!special&&ocr&&!labels.some(l=>l.field==='sku')&&!index){
+  try{const image=await render();labels=labels.concat(await ocr(image));used=true}
+  catch(e){issue='OCR unavailable · review page'}
+ }
+ const hint=mode==='auto'&&!template?.length&&/\b(?:colou?r(?:s|ways| options| variants)|shades|available in)\b/i.test(text);
+ let group;
+ if(!index&&(want||hint)){
+  const detected=hint?(await readLocalPage(page,ops,true)).photos:boxes;
+  group=colourGroup(detected,labels,!!template?.length);
+  if(!group&&!template?.length)group=colourGroup(colourGrid(await render()),labels);
+  if(hint&&group?.colourBoxes.length<2)group=null;
+  if(!group&&want){
+   if(template?.length)throw Error('Use 2–4 boxes for Main + colours.');
+   group={x:0,y:0,width:1,height:1,kind:'Check colour crop',colourBoxes:[]};
+   issue='Unclear layout · use Fix colour crop to draw the main design and each shade';
+  }
+ }
+ const matches=group?[group]:special?[special]:index||mode==='bloom'?arrange(boxes,labels,false):groupPhotos(boxes,labels,mode),rows=[];
+ async function take(box){
+  if(box.imageId)try{return await embeddedPhoto(page,box)}catch{}
+  return crop(await render(),box);
+ }
+ for(const m of matches){
+  const variants=[];
+  for(const [i,b] of (m.colourBoxes||[]).entries())variants.push({image:await take(b),name:'Colour '+(i+2)});
+  const design=await take(m),room=m.roomBox?await take(m.roomBox):null;
+  const room2=m.room2Box?await take(m.room2Box):null;
+  const detail=m.detailBox?await take(m.detailBox):null;
+  let hash,roomHash,room2Hash;
+  if(!index&&globalThis.crypto?.subtle){
+   const fingerprint=async blob=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))).join('.');
+   hash=await fingerprint(design);if(room)roomHash=await fingerprint(room);if(room2)room2Hash=await fingerprint(room2);
+  }
+  rows.push({...(m.colourBoxes?{variants}:{}),pagePattern:matches.length===1&&!index?textPattern(text):"",design,room,room2,room2Hash,detail,fullCode:m.fullCode,sqft:m.sqft,hash,roomHash,conflict:m.conflict,sku:m.sku||'',price:m.price||'',index,method:m.kind?m.kind:template?.length?'Template':index?'Index':m.pair?'Suggested pair':autoGrid?'Scan crop':'Embedded',ocr:used,checked:!m.colourBoxes&&!!m.sku&&!m.conflict&&!index&&!used&&!autoGrid,review:!!m.kind||m.conflict||!m.sku||used||autoGrid||!!m.pair||!!index});
+ }
+ return {rows,note:truncated?'More than 40 images · review page':issue};
+}
+
+async function startOCR(core,wasm,eng){
+ const mod=await core({wasmBinary:wasm,print:()=>{},printErr:()=>{}});
+ mod.FS.writeFile('/eng.traineddata',eng);
+ const api=new mod.TessBaseAPI();
+ if(api.Init(null,'eng',1,null)!==0)throw Error('OCR unavailable');
+ api.SetVariable('tessedit_pageseg_mode','11');
+ return input=>{
+  mod.FS.writeFile('/input',input);
+  if(api.SetImageFile(1,0)===1)throw Error('OCR image error');
+  api.Recognize(null);
+  const result=api.GetTSVText(0);
+  api.Clear();mod.FS.unlink('/input');
+  return result;
+ };
+}
+
+const crcTable=Uint32Array.from({length:256},(_,i)=>{for(let k=0;k<8;k++) i=(i>>>1)^((i&1)?0xedb88320:0);return i});
+async function pack(pairs,customer=false){
+ if(pairs.some(r=>(r.linkedRoom||r.requiresRoom)&&!r.room))throw Error('Missing room preview. Check links before export.');
+ const enc=new TextEncoder(), parts=[], index=[];
+ let offset=0, size=0;
+ const u16=x=>[x&255,(x>>>8)&255], u32=x=>[...u16(x),...u16(x>>>16)];
+ async function add(path,blob){
+  const bytes=new Uint8Array(await blob.arrayBuffer()), name=enc.encode(path);
+  let crc=-1;
+  for(const byte of bytes)crc=(crc>>>8)^crcTable[(crc^byte)&255];
+  const info=[...u16(20),...u16(0),...u16(0),...u16(0),...u16(33),...u32(~crc),...u32(bytes.length),...u32(bytes.length),...u16(name.length),0,0];
+  const local=new Uint8Array([80,75,3,4,...info,...name]);
+  const entry=new Uint8Array([80,75,1,2,20,0,...info,...new Uint8Array(10),...u32(offset),...name]);
+  parts.push(local,blob);index.push(entry);size+=entry.length;offset+=local.length+blob.size;
+ }
+ if(customer){
+  const cards=[];
+  for(const [i,r] of pairs.entries()){
+   const photos=[];
+   for(const k of photoRoles)if(r[k]){
+    const path='images/'+(i+1)+'-'+k+'.jpg';
+    await add(path,r[k]);photos.push(path)
+   }
+   for(const [j,v] of (r.variants||[]).entries()){
+    const path='images/'+(i+1)+'-colour-'+(j+2)+'.jpg';await add(path,v.image);photos.push(path);
+   }
+   cards.push({...publicListing(r),photos});
+  }
+  await add('index.html',new Blob([galleryPage(cards)]));
+ }else{
+ const cell=v=>{let s=String(v??'');if(/^\s*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};
+ const drafts=[];let csv='\ufeffsupplierSku,sourcePDF,category,sourcePage,designImage,roomImage,priceINR,status,method,review,supplierCodeFull,ratePerSqFtINR,detailImage,roomImage2,roomPage,roomPage2,detailPage,productName,colour,supplier,storeCode,mainWidthPx,mainHeightPx,lowResolution,subcategory,design,description,seoTitle,styleTags,patternSource,photoScore,similarRowId,borderDetected,rowId,colourOptions,colourImages,colourSKUs\r\n';
+ for(const [i,p] of pairs.entries()){
+  const name=String(i+1).padStart(4,'0')+'-'+((p.shopCode||p.sku).replace(/[^a-z0-9_-]/ig,'_').slice(0,50)||'check')+'.jpg';
+  const d='designs/'+name,r=p.room?'rooms/'+name:'';
+  const second=p.room2?'rooms/second-'+name:'';
+  if(second)await add(second,p.room2);
+  const detail=p.detail?'details/'+name:'';
+  if(detail)await add(detail,p.detail);
+  await add(d,p.design);if(r)await add(r,p.room);
+  const v=contentFor(p),variants=[];
+  for(const [j,item] of (p.variants||[]).entries()){
+   const image='colours/'+(j+2)+'-'+name;await add(image,item.image);variants.push({name:item.name,image,supplierSku:item.sku||'',sourcePage:item.page||p.page,roomPage:p.linkedRoom||null});
+  }
+  drafts.push({sourceType:'pdf',sourceCatalogueName:p.file,sourcePageNumber:p.page,code:p.shopCode||'',supplierSku:p.sku||'',name:productTitle(p),categoryId:categoryKeys[p.category]||'',categoryLabel:p.category,color:colourOf(p),supplier:p.supplier||'',pricing:{unitPriceINR:p.price?Number(p.price):null,ratePerSqFtINR:p.sqft?Number(p.sqft):null},...v,rowId:p.id,photoScore:p.vision?.score,status:'draft',roomPage:p.linkedRoom||null,variants,files:{main:d,rooms:[r,second].filter(Boolean),detail}});
+  csv+=[p.sku,p.file,p.category,p.page,d,r,p.price,'draft',p.method,p.review||p.dup||p.same||!p.sku?'Check':'',p.fullCode,p.sqft,detail,second,...['room','room2','detail'].map(k=>p[k]?photoSource(p,k):''),productTitle(p),colourOf(p),p.supplier,p.shopCode,p.photoWidth,p.photoHeight,isSmall(p)?'Check':'',v.subcategory,v.design,v.description,v.seoTitle,v.styleTags.join(', '),v.patternSource,p.vision?.score,p.similarId||'',p.vision?.trim?'Yes':'',p.id,variants.map(t=>t.name).join(' | '),variants.map(t=>t.image).join(' | '),variants.map(t=>t.supplierSku).join(' | ')].map(cell).join(',')+'\r\n';
+ }
+ await add('Products.csv',new Blob([csv]));
+ await add('CatalogueDrafts.json',new Blob([JSON.stringify({version:12,products:drafts},null,2)]));
+ }
+ return new Blob([...parts,...index,new Uint8Array([80,75,5,6,0,0,0,0,...u16(index.length),...u16(index.length),...u32(size),...u32(offset),0,0])],{type:'application/zip'});
+}
+
+function ratesFor(text,rows,key='price',replace=false,by='sku'){
+ const rates=new Map(),details=[],matches=[],groups=new Map();
+ let invalid=0,conflicts=0;
+ for(const r of rows)if(!r.index&&!r.excludedLogo&&r[by]){
+  if(!groups.has(r[by]))groups.set(r[by],[]);
+  groups.get(r[by]).push(r);
+ }
+ const cell=s=>s.trim().replace(/^"((?:[^"]|"")*)"$/,'$1').replaceAll('""','"').trim();
+ let line=0;
+ for(const raw of text.split(/\r?\n/)){
+  line++;if(!raw.trim())continue;
+  let parts;
+  if(raw.includes('\t'))parts=raw.trimEnd().split('\t');
+  else if(raw.includes(';'))parts=raw.split(';');
+  else if(raw.includes(','))parts=raw.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/);
+  else parts=raw.trim().match(/^(.+?)\s+((?:(?:₹|RS\.?|INR)\s*)?[\d.]+)$/i)?.slice(1);
+  if(!parts||parts.length!==2){invalid++;details.push(['Line '+line,'—','—','Check format']);continue}
+  const sku=cell(parts[0]).toUpperCase(),amount=cell(parts[1]).replace(/^(?:₹|RS\.?|INR)\s*/i,'');
+  if(/^(SKU|CODE|SUPPLIERSKU|STORECODE)$/.test(sku)&&/^(PRICE|PRICEINR|MRP|RATE|SQFT|RATEPERSQFTINR)$/i.test(amount))continue;
+  const value=+amount.replaceAll(',','');
+  if(!sku||sku.includes('"')||! /^(?:\d+|\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(amount)||!Number.isSafeInteger(Math.round(value*100))||value<=0){
+   invalid++;details.push([sku||'Line '+line,'—','—','Invalid amount or code']);continue
+  }
+  rates.set(sku,rates.has(sku)&&rates.get(sku)!==value?null:value);
+ }
+ for(const [sku,value] of rates){
+  const products=groups.get(sku)||[],r=products[0];
+  let reason='';
+  if(value===null){reason='Conflicting rates';conflicts++}
+  else if(!r)reason='No filtered product';
+  else if(products.length>1||(by==='sku'&&r.dup))reason='Duplicate SKU';
+  else if(!r.checked)reason='Not selected';
+  else if(+r[key]===value)reason='Unchanged';
+  else if(r[key]&&!replace)reason='Existing price kept';
+  else {reason=r[key]?'Replace':'Fill';matches.push([r,String(value)])}
+  details.push([sku,r?.[key]||'—',value??'—',reason]);
+ }
+ return {matches,details,invalid,conflicts};
+}
+const $=s=>document.getElementById(s), node=(t,s)=>{const e=document.createElement(t);if(s!=null)e.textContent=s;return e};
+const categories=['Wallpaper','Customized wallpaper','Wall panels','Flooring','Blinds','Glass film','UV marble sheet','Artificial plants','Artificial grass','Mosaic tiles','Green walls','Other'];
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),makeURL=b=>URL.createObjectURL(new Blob([b],{type:'text/javascript'}));
+const docs=[],data=[],notes=[],batch=18;
+$('groupMode').onchange=()=>{
+ if(['melo','pair11'].includes($('groupMode').value)){
+  $('preset').value='';$('checkPages').checked=true;
+  message('पहले रूम पेज, फिर बराबर रंगों वाला पेज। दोनों टिक रखें।');return
+ }
+ if($('groupMode').value==='colours'){
+  message('One design per page · बड़ी फोटो और छोटे रंग एक कार्ड में। Saved layout में पहला बॉक्स मुख्य फोटो है।');return
+ }
+ if($('groupMode').value==='bloom'){
+  $('preset').value='';
+  message('Bloom · Main = photo 2, room = photo 1. Photo 3 is set aside. Use Group existing photos for an open draft.');
+ }else message('Photo mode updated for the next import.');
+};
+let pdf,worker,busy=false,cancel=false,offset=0,links=[],pending=null;
+function setBusy(v){
+ busy=v;for(const key of ['sharedDemo','autoDemo','meloDemo','colourDemo','pageDemo','checkPages','skipCover','skipCompany','skipIndex','recoverPages','roomDemo','groupMode','demo','saveDraft','resume','discard','choose','edit','export','clear','apply','show','closeTool','ocr','cat','preset'])$(key).disabled=v;
+ $('stop').hidden=!v;$('progress').hidden=!v;
+ for(const key of ['workspace','empty'])$(key).inert=v;
+ if(!v){refreshSkipped9();$('workspace').hidden=!docs.length;$('empty').hidden=!!docs.length;render()}
+}
+$('stop').onclick=()=>{cancel=true;$('msg').textContent='Stopping after this page…'};
+function message(s){$('msg').textContent=s}
+async function asset(name){const r=await fetch('./'+name); if(!r.ok)throw Error('Unable to load '+name);return new Uint8Array(await r.arrayBuffer())}
+async function init(){
+ if(!pdf){
+  const lib=await import('./reader.mjs');
+  lib.GlobalWorkerOptions.workerSrc=new URL('./pdf.worker.mjs',location.href).href;pdf=lib;
+ }
+}
+async function recognize(canvas,raw=false){
+ if(!worker){
+  const code=new TextDecoder().decode(await asset('ocr-core.js'))+'\n'+startOCR.toString()+'\n'+
+  'let r;self.onmessage=async e=>{try{if(e.data.core){r=startOCR(TesseractCore,e.data.core,e.data.lang);return}self.postMessage({text:(await r)(e.data)})}catch(err){self.postMessage({error:String(err)})}}';
+  worker=new Worker(makeURL(code));
+  worker.postMessage({core:await asset('ocr.wasm'),lang:await asset('eng.bin')});
+ }
+ const input=new Uint8Array(await (await blobOf(canvas,'image/png')).arrayBuffer());
+ const text=await new Promise((res,rej)=>{
+  const timeout=setTimeout(()=>{worker.terminate();worker=null;rej(Error('OCR timeout'))},45000);
+  worker.onmessage=e=>{clearTimeout(timeout);if(e.data.error)rej(Error(e.data.error));else res(e.data.text)};
+  worker.onerror=e=>{clearTimeout(timeout);rej(Error(e.message))};
+  worker.postMessage(input,[input.buffer]);
+ });
+ const labels=fromTSV(text,canvas.width,canvas.height);
+ if(raw)labels.raw=text.split('\n').map(line=>line.split('\t')).filter(f=>f[0]==='5'&&+f[10]>=43).map(f=>f[11]).join(' ');
+ return labels;
+}
+function openFile(file){return file.arrayBuffer().then(b=>pdf.getDocument({data:new Uint8Array(b),useSystemFonts:true,isEvalSupported:false,useWasm:true,wasmUrl:new URL('./wasm/',location.href).href,enableXfa:false,disableFontFace:true,maxImageSize:30000000}).promise)}
+function populate(e,values){e.replaceChildren();for(const [label,value] of values)e.add(new Option(label,value))}
+function cats(el){populate(el,categories.map(c=>[c,c]))}
+cats($('cat'));populate($('files'),[['All suppliers','']]);
+function note(s){notes.push(s);$('notes').textContent=notes.join('\n');$('issuecount').textContent=notes.length+' page notes · click to review'}
+function classify9(p,total,common,opts){
+ const {num,text,sku,count,shape,white}=p;
+ const edge=num<=3||num>total-3, end=num===1||num===total;
+ const repeated=common.has(shape)&&count>0;
+ const index=/\b(?:table of contents|contents|index|page list)\b|अनुक्रमणिका|विषय सूची/i.test(text);
+ const profile=/\b(?:about us|company profile|our story|our mission|who we are|our company)\b|हमारे बारे/i.test(text);
+ const contacts=[/@|www\.|https?:|\.com\b|\.in\b/i,/\b(?:contact|phone|whatsapp|mobile|tel|call us|customer care)\b|संपर्क/i,/\b(?:address|head office|registered office|showroom|factory|corporate office)\b|पता\s*:/i,/(?:\+91[\s-]*)?[6-9](?:[ -]?\d){9}\b/].filter(r=>r.test(text)).length;
+ const spec=/\b(?:specifications?|technical data|installation guide|material\s*:|roll size|maintenance instructions)\b|तकनीकी विवरण/i.test(text);
+ const cover=/\b(?:catalogue|catalog|collection|volume|vol\.?|lookbook|brochure|pvt|limited|ltd)\b|कैटलॉग/i.test(text);
+ const words=text.trim().split(/\s+/).length;
+ const sparse=white>.84&&words<18;
+ const product=sku||/\b(?:sku|design\s*(?:no|code)|item\s*(?:no|code)|mrp|price)\s*[:#.\- ]*\w*\d|₹\s*\d/i.test(text);
+ const likely=count>=2||repeated||p.large;
+ const result=(kind,action,why)=>({kind,action,why,include:action!=='Skip'});
+ if(p.error)return result('Unreadable','Review','Preview unavailable · try extraction');
+ if(spec)return {...result('Specifications','Review','Technical details · keep for reference'),include:!!(product||likely||total===1)};
+ const type=index?'Index':profile?'Company profile':contacts>=2?'Contact details':edge&&(cover&&!(product&&likely)||sparse&&!product&&!likely&&text.length>=3)?(num===total&&total>1?'Back cover':'Possible cover'):'';
+ if(type){
+  const enabled=index?opts.index:profile||contacts>=2?opts.company:opts.cover;
+  const conflict=product||likely&&!index||total===1||p.ocrFailed;
+  const strong=(end&&p.brand&&sparse)||index||profile||contacts>=2||cover&&end&&white>.60;
+  const skip=enabled&&!conflict&&strong;
+  return result(type,skip?'Skip':'Review',product?'Product code or price also found':conflict?'Check photo layout':!enabled?'Auto-skip off':index?'Contents heading':profile?'Company heading':contacts>=2?'Multiple contact details':p.brand?'Repeated brand text':strong?'Cover title · sparse layout':'Check brand or design');
+ }
+ if(product||repeated||count>=2)return result('Product','Import',product?'Code or price found':repeated?'Matches other photo layouts':'Multiple images');
+ if(edge||white>.85||contacts||cover||p.ocrFailed)return result('Uncertain','Review',p.ocrFailed?'OCR unavailable':edge?'Near start or end · no clear code':'Check page content');
+ return result('Product','Import','Interior page · image layout');
+}
+async function survey9(doc,file,melo=false,smart=false){
+ const list=[],freq=new Map();
+ for(let num=1;num<=doc.numPages&&!cancel;num++){
+  message(file.name+' · Checking pages '+num+' / '+doc.numPages);
+  $('progress').value=(num-1)/doc.numPages;
+  let page;const p={num,text:'',count:0,white:0};list.push(p);
+  try{
+   page=await doc.getPage(num);
+   const {photos}=await readLocalPage(page,pdf.OPS);
+   const items=(await page.getTextContent()).items;
+   p.text=items.map(i=>i.str||'').join(' ').trim();
+   p.sku=asLabels(items,page.getViewport({scale:1})).some(l=>l.field==='sku'&&!/^(?:WALLDECOR99|20\d\d|(?:VOL|PAGE|YEAR)[ -]?\d+)$/i.test(l.value));
+   p.nativeCode=p.sku;p.count=photos.length;p.large=photos.some(b=>b.width*b.height>.25);
+   p.shape=photos.map(b=>[b.x,b.y,b.width,b.height].map(x=>Math.round(x*10)).join(',')).sort().join('|');
+   freq.set(p.shape,(freq.get(p.shape)||0)+1);
+   const v=page.getViewport({scale:1}),view=page.getViewport({scale:300/Math.max(v.width,v.height)});
+   const c=node('canvas');c.width=Math.ceil(view.width);c.height=Math.ceil(view.height);
+   const ctx=c.getContext('2d');await page.render({canvas:c,canvasContext:ctx,viewport:view}).promise;
+   if(melo||smart){
+    p.samples=evenSamples(photos);
+    const fixed=meloShape(c);
+    if(!p.samples&&!fixed)p.samples=evenSamples(colourGrid(c));
+    if(!p.samples&&(melo||smart&&/colou?rs?|shades/i.test(p.text))&&!fixed){
+     const one=photos.filter(b=>b.width>.14&&b.width<.82&&b.height>.32&&b.height<.91);
+     if(one.length===1&&(p.sku||num>2&&one[0].width<.5))p.samples=one;
+    }
+    if(p.samples)p.layout={role:'colours',boxes:p.samples,dynamic:true};
+    else if(fixed&&(melo||fixed.role==='room'||!photos.length))p.layout=fixed;
+    p.colourWords=/\b(?:colou?rs?|shades?|variants?|colourways)\b/i.test(p.text);
+   }
+   p.ratio=c.width/c.height;p.thumb=c.toDataURL('image/jpeg',.76);
+   const pixels=ctx.getImageData(0,0,c.width,c.height).data;
+   let n=0;for(let k=0;k<pixels.length;k+=4)if(Math.min(pixels[k],pixels[k+1],pixels[k+2])>235)n++;
+   p.white=n/(pixels.length/4);
+   if((melo||smart)&&num<=2)intro12(c,p);
+   p.roomCandidate=(melo||smart)&&!p.sku&&p.count<=1&&p.white<.28&&p.text.length<60;
+   if($('ocr').checked&&!p.sku&&p.text.length<12&&(num<=3||num>doc.numPages-3||p.white>.75)&&!cancel){
+    try{const labels=await recognize(await raster(page),true);p.text=(p.text+' '+labels.raw).trim();p.ocr=true;p.sku=labels.some(l=>l.field==='sku'&&!/^(?:WALLDECOR99|20\d\d)$/.test(l.value))}
+    catch{p.ocrFailed=true}
+   }
+  }catch{p.error=true}finally{page?.cleanup()}
+  p.text=p.text.slice(0,3000);
+ }
+ const common=new Set([...freq].filter(([,n])=>n>=Math.max(2,Math.ceil(list.length*.25))).map(([s])=>s));
+ const opts={index:$('skipIndex').checked,company:$('skipCompany').checked,cover:$('skipCover').checked};
+ for(const p of list){
+  const brand=p.text.trim().toLowerCase();
+  p.brand=!!((p.num===1||p.num===doc.numPages)&&brand.length>=4&&brand.length<=48&&!/\d/.test(brand)&&list.filter(x=>x!==p&&x.text.toLowerCase().includes(brand)).length>=2);
+  Object.assign(p,classify9(p,doc.numPages,common,opts));
+ }
+ if(melo||smart){
+  if(melo&&/melo[\s_-]*melo/i.test(file.name)&&list.length>3){
+   for(const p of list.slice(0,2)){
+    if(!p.nativeCode&&!p.samples&&!(p.layout?.boxes?.length>=3)&&p.layout?.role!=='room'&&!p.colourWords){
+      p.blocked=true;delete p.layout;p.action='Skip';p.kind=p.num===1?'Possible cover':'Possible introduction';p.include=false;p.why='MELO opening pages · check before restoring';
+    }
+   }
+  }
+  suggest11(list,melo);
+  if(melo)for(const p of list)if(!p.layout&&!p.blocked&&!p.error){
+   p.include=false;p.action='Review';p.why='Choose Single colour or Use as room';
+  }
+ }
+ return list;
+}
+function pageDialog9(name,list,restore=false){
+ const dlg=$('pageCheck'),grid=$('pageGrid'),filter=$('pageFilter'),go=$('pageGo');
+ $('pageName').textContent=name;
+ $('pageHeading').textContent=restore?'Restore skipped pages':'Check catalogue pages';
+ $('pageTip').textContent=restore?'चुने हुए पेज नई ड्राफ्ट एंट्री बनेंगे।':'सिर्फ टिक किए पेज इम्पोर्ट होंगे। Specifications का टेक्स्ट Page notes में रहेगा।';
+ filter.value='All';filter.hidden=restore;
+ const original=structuredClone(list);
+ const canPair=!restore&&(list.some(p=>p.detected||p.layout?.role==='room')||['melo','pair11'].includes($('groupMode').value));
+ if(canPair)$('pageTip').textContent='एक रूम से कई पेज जोड़ें। अलग रंग को दूसरे रूम से जोड़ने के लिए Change individual colours खोलें।';
+ const chosen=new Set(list.filter(p=>!restore&&p.include));
+ function update(){
+  $('pageCounts').textContent=restore?list.length+' available':list.length+' pages   ·   '+list.filter(p=>p.action==='Import').length+' product   ·   '+list.filter(p=>p.action==='Review').length+' for review   ·   '+(list.length-chosen.size)+' unchecked';
+  if(canPair){
+   const {counts,total,missing}=checkLinks12(list,chosen);
+   $('pageCounts').textContent=chosen.size+' / '+list.length+' pages · '+counts.size+' room pages · '+total+' colours · '+missing+' बिना रूम';
+   go.title=missing?'Select a room for every colour':'';
+  }
+  go.textContent=(restore?'Restore ':'Import ')+chosen.size+(chosen.size===1?' page':' pages');go.disabled=!chosen.size||canPair&&(checkLinks12(list,chosen).missing>0||[...chosen].every(p=>p.layout?.role==='room'));
+ }
+ function draw(){
+  const scroll=grid.scrollTop;grid.replaceChildren();
+  for(const p of list){
+   if(filter.value!=='All'&&(filter.value==='Skip'?chosen.has(p):p.action!==filter.value))continue;
+   const card=node('article'),label=node('label'),box=node('input'),pic=node('img');
+   box.type='checkbox';box.checked=chosen.has(p);box.onchange=()=>{box.checked?chosen.add(p):chosen.delete(p);update();if(filter.value==='Skip')draw()};
+   pic.alt='Page '+p.num;pic.loading='lazy';if(p.thumb)pic.src=p.thumb;
+   label.append(box,' Page '+p.num,pic);if(!restore&&p.layout?.role==='colours'){
+    const wrap=node('div');wrap.className='markedPage';wrap.style.aspectRatio=String(p.ratio||1.45);wrap.append(pic);label.replaceChildren(box,' Page '+p.num,wrap);
+    p.layout.boxes.forEach((b,i)=>{
+     const mark=node('span',String(i+1));mark.className=i===(p.mainIndex||0)?'leadMark':'sampleMark';
+     Object.assign(mark.style,{left:b.x*100+'%',top:b.y*100+'%',width:b.width*100+'%',height:b.height*100+'%'});wrap.append(mark);
+    });
+   }
+   card.append(label,node('b',p.kind),node('small',p.why+(p.ocr?' · OCR':'')));
+   card.dataset.kind=p.action;
+   if(!restore&&p.detected){
+    const controls=node('div');controls.className='pairControl';
+    const rooms=rooms12(list);
+    function pick(i){
+     const sel=node('select'),all=i==null,links=targets(p);
+     sel.setAttribute('aria-label',(all?'Room for page ':'Room for colour '+(i+1)+' on page ')+p.num);
+     sel.add(new Option(all&&new Set(links).size>1?'Mixed rooms':'Choose room','0'));
+     for(const q of rooms)sel.add(new Option((all?'Room':'#'+(i+1)+' → Room')+' · p. '+q.num,String(q.num)));
+     sel.value=String(all?(new Set(links).size===1?links[0]:0):links[i]);
+     sel.onchange=()=>{
+      const source=+sel.value;
+      changePair(list,p,source,i);chosen.add(p);
+      if(source)chosen.add(list.find(q=>q.num===source));
+      draw();
+     };
+     return sel;
+    }
+    controls.append(node('small','Room for all colours'),pick());
+    const edit=node('details');edit.open=!!p.expanded;edit.ontoggle=()=>{if(edit.isConnected)p.expanded=edit.open};
+    edit.append(node('summary','Change individual colours'));
+    p.detected.boxes.forEach((_,i)=>edit.append(pick(i)));controls.append(edit);
+    const lead=node('select');lead.setAttribute('aria-label','Main colour on page '+p.num);
+    p.detected.boxes.forEach((b,i)=>lead.add(new Option('Main colour · '+(i+1),String(i))));
+    lead.value=String(p.mainIndex||0);lead.onchange=()=>{p.mainIndex=+lead.value;draw()};controls.append(lead);
+    const separate=node('input');separate.type='checkbox';separate.checked=!!p.separate;
+    separate.onchange=()=>p.separate=separate.checked;
+    const lab=node('label');lab.append(separate,' Separate products');controls.append(lab);
+    card.append(controls);
+   }
+   if(!restore&&p.layout?.role==='room'){
+    const split=node('select');split.setAttribute('aria-label','Room views on page '+p.num);
+    split.add(new Option('One room view','1'));split.add(new Option('Split into two','2'));
+    split.value=p.layout.split?'2':'1';split.onchange=()=>{p.layout.split=split.value==='2';refresh12(list);draw()};
+    card.append(split);
+   }
+   if(!restore&&canPair&&!p.detected&&!p.error&&p.layout?.role!=='room'){
+    card.append(button('Use as room',()=>{p.blocked=false;p.layout={role:'room',full:true,split:false};chosen.add(p);refresh12(list);draw()}));
+   }
+
+   if(canPair&&!p.detected&&!p.error){
+    card.append(button('Single colour',()=>{
+     if(list.some(t=>targets(t).includes(p.num)))return alert('Move linked colours to another room first.');
+     p.blocked=false;p.detected=p.layout={role:'colours',dynamic:true,boxes:[{x:0,y:0,width:1,height:1}]};
+     const rooms=rooms12(list);p.from=(rooms.filter(q=>q.num<p.num).at(-1)||rooms[0])?.num||0;
+     p.links=[p.from];chosen.add(p);const q=rooms.find(q=>q.num===p.from);if(q)chosen.add(q);refresh12(list);draw();
+    }));
+   }
+   if(p.text){const d=node('details');d.append(node('summary','Page text'),node('p',p.text));card.append(d)}
+   grid.append(card);
+  }
+  if(!grid.children.length)grid.append(node('p','No matching pages.'));
+  grid.scrollTop=scroll;update();
+ }
+ filter.onchange=draw;
+ $('allPages').onclick=()=>{list.forEach(p=>chosen.add(p));filter.value='All';draw()};
+ $('resetPages').onclick=()=>{chosen.clear();if(!restore){list.splice(0,list.length,...structuredClone(original));for(const p of list)if(p.include)chosen.add(p)}filter.value='All';draw()};
+ draw();
+ return new Promise(resolve=>{
+  function finish(value){dlg.close();grid.replaceChildren();go.onclick=dlg.oncancel=$('pageCancel').onclick=filter.onchange=$('allPages').onclick=$('resetPages').onclick=null;resolve(value)}
+  go.onclick=()=>finish(list.filter(p=>chosen.has(p)).map(p=>p.num));
+  $('pageCancel').onclick=()=>finish(null);dlg.oncancel=e=>{e.preventDefault();finish(null)};
+  dlg.showModal();
+ });
+}
+function refreshSkipped9(){
+ const total=docs.reduce((n,d)=>n+(d.pendingPages?.length||0),0);
+ $('recoverPages').hidden=!total;$('recoverPages').textContent='Restore skipped pages ('+total+')';
+}
+$('recoverPages').onclick=async()=>{
+ if(busy)return;
+ cancel=false;setBusy(true);
+ try{
+  for(const [i,d] of docs.entries()){
+   if(!d.pendingPages?.length||cancel)continue;
+   const nums=await pageDialog9(d.file.name,d.pendingPages,true);if(!nums)break;
+   let doc;
+   try{doc=await openFile(d.file);await scan(doc,i,nums,d.savedLayout||null,d.savedMode);
+    $('files').value=String(i);$('filter').value='Check details';$('search').value='';offset=0;
+    message('Restored pages are in Check details. Verify photos before export.');
+   }finally{await doc?.destroy()}
+  }
+ }catch(e){message(e.message)}finally{setBusy(false)}
+};
+
+async function scan(doc,fileId,pages,template,restoreMode=null){
+ const info=docs[fileId];const category=restoreMode?info.savedCategory:$('cat').value;
+ const plan=new Map((info.pendingPages||[]).map(p=>[p.num,p]));
+ const selectedPages=new Set(pages);
+ const paired=(info.melo||info.smart)&&!template;
+ const grouped=new Map(),roomPhotos=new Map();
+ for(let k=0;k<pages.length&&!cancel;k++){
+  const num=pages[k];let page;
+  $('progress').value=k/pages.length;message(info.file.name+' · Page '+num+' / '+doc.numPages+' · '+data.length+' rows');
+  try{
+   page=await doc.getPage(num);
+   const p=paired&&plan.get(num);
+   if(p?.layout?.role==='room')continue;
+   let rows,warning,scene;
+   if(p?.detected){
+    const raw=await meloRow(page,p.detected,null,$('ocr').checked?recognize:null,0);
+    const colours=[{image:raw.design,sku:raw.sku,name:'Colour 1'},...raw.variants];
+    const links=targets(p),buckets=new Map();
+    for(const [i,v] of colours.entries()){
+     const room=links[i],key=p.separate?i:room;
+     if(!buckets.has(key))buckets.set(key,{room,items:[]});
+     const items=buckets.get(key).items;
+     v.page=num;
+     if(i===p.mainIndex)items.unshift(v);else items.push(v);
+    }
+    rows=[];
+    for(const {room,items} of buckets.values()){
+     if(!room||!info.roomPages?.[room])throw Error('Missing room · check links');
+     const [first,...variants]=items;
+     const next={page:num,design:first.image,sku:first.sku,variants,checked:false,review:true,method:'Linked colours',price:'',ocr:raw.ocr,linkedRoom:room,photoPages:{room,room2:room}};
+     const base=!p.separate&&grouped.get(room);
+     if(base){merge12(base,next);continue}
+     if(!roomPhotos.has(room)){
+      const ro=await doc.getPage(room);
+      try{
+       const canvas=await raster(ro),layout=info.roomPages[room];
+       const {full,split}=layout,x=full?0:.019,y=full?0:.028,width=split?(full?.5:.472):1-2*x,height=1-2*y;
+       const photos={room:await crop(canvas,{x,y,width,height})};
+       if(split)photos.room2=await crop(canvas,{x:1-x-width,y,width,height});
+       roomPhotos.set(room,photos);
+      }finally{ro.cleanup()}
+     }
+     Object.assign(next,roomPhotos.get(room));next.splitProduct=!!p.separate;rows.push(next);
+    }
+   }else if(paired&&info.melo){
+    rows=[{design:await blobOf(await raster(page)),method:'Check colour crop',variants:[],review:true,checked:false,sku:'',price:''}];
+    warning='Unrecognised page · check before export';
+   }else ({rows,note:warning}=await inspect(page,pdf.OPS,$('ocr').checked?recognize:null,template,restoreMode||$('groupMode').value));
+   if(restoreMode&&!rows.length)rows.push({design:await blobOf(await raster(page)),method:'Restored page',review:true,checked:false,sku:'',price:''});
+   if(warning)note(info.file.name+' · '+num+' · '+warning);
+   for(const r of rows){
+    const row={...r,id:data.length+1,doc:fileId,page:num,file:info.file.name,category};
+    if(info.melo&&!template&&!row.room)row.requiresRoom=true;
+    if(template||restoreMode||info.reviewNums?.includes(num)){row.checked=false;row.review=true}
+    if(row.index)row.checked=false;
+    if(row.sku&&data.some(t=>!t.hiddenPhoto&&t.doc===fileId&&!t.index&&t.sku===row.sku)){row.checked=false;row.review=true}
+    await measureMain(row);data.push(row);if(row.linkedRoom&&!row.splitProduct)grouped.set(row.linkedRoom,row);
+   }
+   if((rows.length||p?.detected)&&info.pendingPages)info.pendingPages=info.pendingPages.filter(t=>t.num!==num&&!targets(p||{}).includes(t.num));
+  }catch(e){info.failed=true;note(info.file.name+' · '+num+' · '+e.message)}
+  finally{page?.cleanup()}
+  await new Promise(ok=>setTimeout(ok,0));
+ }
+}
+async function add(files){
+ if(busy||!files.length)return;
+ cancel=false;setBusy(true);message('Opening your catalogue…');
+ try{
+  await init();
+  for(const file of files){
+   if(cancel)break;
+   let doc;
+   try{
+    if(!/\.pdf$/i.test(file.name))throw Error('Choose PDF files only.');
+    if(docs.some(d=>d.file.name===file.name&&d.file.size===file.size&&d.file.lastModified===file.lastModified)){note(file.name+' · Already added');continue}
+    doc=await openFile(file);
+    const smart=!$('preset').value&&$('groupMode').value==='auto';
+    const melo=!$('preset').value&&(['melo','pair11'].includes($('groupMode').value)||($('groupMode').value==='auto'&&/melo[\s_-]*melo/i.test(file.name)));
+    const pendingPages=melo||$('checkPages').checked?await survey9(doc,file,melo,smart):null;
+    if(cancel)break;
+    const nums=pendingPages?await pageDialog9(file.name,pendingPages):Array.from({length:doc.numPages},(_,j)=>j+1);
+    if(!nums){message('Cancelled · '+file.name);continue}
+    const roomPages=Object.fromEntries(rooms12(pendingPages||[]).map(p=>[p.num,p.layout]));
+    const reviewNums=pendingPages?.filter(p=>p.action!=='Import').map(p=>p.num);
+    const i=docs.push({file,count:doc.numPages,melo,smart,roomPages,pendingPages,reviewNums,savedCategory:$('cat').value,savedMode:$('groupMode').value,savedLayout:layouts[$('preset').value]||null})-1;
+    for(const p of pendingPages||[]){
+     if(p.kind==='Specifications')note(file.name+' · '+p.num+' · '+p.text);
+     if(!nums.includes(p.num))note(file.name+' · '+p.num+' · Skipped · '+p.kind)
+    }
+    for(const key of ['files','collection'])$(key).add(new Option(file.name,String(i)));
+    await scan(doc,i,nums,layouts[$('preset').value]||null);
+    if(!cancel&&!$('preset').value){
+     const current=data.filter(r=>r.doc===i),mode=$('groupMode').value;
+     if(mode==='auto'||mode==='bloom'){
+      const plans=roomDesignPages(current,mode==='bloom');
+      useRoomDesign(plans);
+      if(plans.length)note(file.name+' · '+plans.length+' design / room pairs. Review before selecting. Excluded logos are available in the filter.');
+     }
+     if(mode!=='separate'&&mode!=='bloom')mergeRepeated(current);
+    }
+    if(docs[i].failed&&!cancel){
+     const count=recoverIndex(data.filter(r=>r.doc===i));
+     if(count)note(file.name+' · '+count+' unmatched index previews. Check the Index recovery filter. These are not full-size images.');
+    }
+   }catch(e){note(file.name+' · '+e.message);message(file.name+' · '+e.message)}
+   finally{await doc?.destroy()}
+  }
+  $('files').value='';$('filter').value='Selected';$('search').value='';offset=0;
+  if(docs.length){
+   if($('preset').value||data.some(r=>r.variants)||!data.some(r=>r.checked))$('filter').value='Check details';
+   if(!data.some(r=>r.variants)&&data.some(r=>r.method==='Design + room'&&!r.checked))$('filter').value='Room pairs';
+   message((cancel?'Stopped. ':'Scan complete. ')+'पहले फोटो जाँचें। Export 0 हो तो Verified या Select filtered दबाएँ। लोगो देखने के लिए Excluded logos चुनें।');
+  }
+ }catch(e){message('Could not open PDF. Use current Chrome or Edge. '+e.message)}
+ finally{setBusy(false)}
+}
+$('choose').onclick=()=>$('file').click();
+$('file').onchange=e=>{add(Array.from(e.target.files));e.target.value=''};
+$('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('drag')};
+$('drop').ondragleave=()=>$('drop').classList.remove('drag');
+$('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('drag');add([...e.dataTransfer.files])};
+$('clear').onclick=()=>{if(confirm('Clear open PDFs and unsaved changes? A saved draft will remain available.'))location.reload()};
+function flagRows(data){
+ data=data.filter(r=>!r.hiddenPhoto&&!r.excludedLogo);
+ const seen=new Map();
+ for(const r of data){
+  r.same='';
+  if(!r.hash||r.index)continue;
+  const first=seen.get(r.hash);
+  if(!first)seen.set(r.hash,r);
+  else {r.same=first.id;first.same ||= r.id}
+ }
+ const counts=new Map();
+ for(const r of data)if(r.sku&&!r.index)counts.set(r.sku,(counts.get(r.sku)||0)+1);
+ for(const r of data)r.dup=!r.index&&counts.get(r.sku)>1;
+}
+function filtered(){
+ const q=$('search').value.toUpperCase().trim(),i=$('filter').selectedIndex;
+ return data.filter(r=>!r.hiddenPhoto&&(i===14?!!r.excludedLogo:!r.excludedLogo)&&($('files').value===''||r.doc===+$('files').value)&&(!q||[r.sku,r.shopCode,r.supplier,colourOf(r),productTitle(r),styleOf(r),r.tagsEdit||''].join(' ').toUpperCase().includes(q))&&[true,r.review||r.dup||r.same||!r.sku,r.checked,r.dup,r.index,!!r.room,!!r.same,!r.sku,!r.price,!!r.recovered,!!r.detail,!!r.sqft,photoCount(r)===3,photoCount(r)===1,!!r.excludedLogo,isSmall(r),!r.shopCode,!styleOf(r),!!styleOf(r)&&r.patternEdit===undefined,!!r.similarId,!!r.vision?.trim,!!r.logoHint,r.vision?.score<50][i]);
+}
+$('regroup').onclick=()=>{
+ const scope=$('files').value;
+ if($('groupMode').value==='auto'){
+  const plans=roomDesignPages(data.filter(r=>scope===''||r.doc===+scope));
+  if(plans.length){
+   if(!confirm('Found '+plans.length+' pages with a repeating third image. Use photo 2 as design, photo 1 as room and set aside photo 3 for review?'))return;
+   useRoomDesign(plans);pending=null;offset=0;$('filter').value='Room pairs';$('search').value='';render();message('Review photos, then use Select filtered to export.');return;
+  }
+ }
+ if($('groupMode').value==='bloom'){
+  const plans=roomDesignPages(data.filter(r=>scope===''||r.doc===+scope),true);
+  if(!plans.length)return alert('No eligible pages with separate photos. For already grouped photos, reimport in Bloom mode or separate them first.');
+  if(!confirm('Bloom layout · '+plans.length+' pages. Use the second photo as product, first as room, set aside '+plans.filter(p=>p.logo).length+' third photos as logos. Review before export. Continue?'))return;
+  useRoomDesign(plans);pending=null;offset=0;$('filter').value='Room pairs';$('search').value='';render();
+  message('Review each pair. Click Verified or Select filtered to include reviewed products.');return;
+ }
+ const candidates=pageCandidates(data.filter(r=>scope===''||r.doc===+scope),$('groupMode').value==='page');
+ if(!candidates.length)return alert('No matching pages with 2–3 photos. For pages without codes, choose 1 product per page. To join photos across pages, use All rows and Use as room / detail.');
+ const count=candidates.reduce((n,g)=>n+g.length,0);
+ if(!confirm('Group '+count+' rows into '+candidates.length+(candidates.length===1?' product in ':' products in ')+(scope===''?'all open PDFs':docs[+scope].file.name)+'? This checks entire pages, including unselected rows. Different codes or prices stay separate.'))return;
+ for(const group of candidates)combinePage(group);
+ pending=null;offset=0;$('filter').value='Room pairs';$('search').value='';render();
+ message('Grouped products · '+candidates.length+'. Use Make main or Separate to correct photos. Save draft to keep changes.');
+};
+function copyFields(r,card){
+ const box=node('details');box.className='copyFields';
+ const head=node('summary');box.append(head);
+ const sub=node('input');sub.setAttribute('list','patternOptions');sub.maxLength=55;sub.setAttribute('aria-label','Subcategory');sub.placeholder='Choose or type a pattern';
+ const why=node('small');
+ const body=node('textarea');body.rows=4;body.maxLength=900;
+ const seo=node('input');seo.maxLength=110;
+ const tags=node('input');tags.maxLength=260;
+ const count=node('small');
+ function field(title,el){const lab=node('label',title);lab.append(el);box.append(lab)}
+ field('Subcategory / pattern',sub);box.append(why);field('Description',body);field('SEO title',seo);box.append(count);field('Tags · comma separated',tags);
+ const fields=[[body,'descriptionEdit'],[seo,'seoEdit'],[tags,'tagsEdit']];
+ function sync(){
+  const v=contentFor(r);
+  head.textContent=(v.design||'Choose pattern')+' · Description & SEO';
+  if(document.activeElement!==sub)sub.value=v.design;
+  why.textContent=v.patternSource+(v.design&&v.patternSource!=='Manual'?' · Suggested, check before export':'');
+  if(document.activeElement!==body)body.value=v.description;
+  if(document.activeElement!==seo)seo.value=v.seoTitle;
+  if(document.activeElement!==tags)tags.value=v.styleTags.join(', ');
+  count.textContent=seo.value.length+' characters';
+ }
+ for(const [el,key] of fields)el.oninput=()=>{r[key]=el.value;sync()};
+ sub.oninput=()=>{r.patternEdit=sub.value.trim();sync()};
+ box.append(button('Reset suggestions',()=>{
+  if(!confirm('Reset this product’s pattern, description, SEO title and tags?'))return;
+  delete r.patternEdit;for(const [,key] of fields)delete r[key];sync()
+ }));
+ card.addEventListener('input',sync);card.addEventListener('change',sync);card.addEventListener('click',sync);
+ sync();card.append(box);
+}
+for(const [label] of patterns)$('patternOptions').append(new Option(label,label));
+$('applyStyle').onclick=()=>{
+ const value=$('styleBatch').value.trim();
+ if(!value)return alert('Choose a pattern or enter a subcategory.');
+ const list=filtered().filter(r=>r.checked&&!r.index&&!r.excludedLogo&&($('replaceStyle').checked||!styleOf(r)));
+ if(!list.length)return alert('No selected products with a matching empty pattern. Check filters and selection.');
+ if(!confirm('Apply '+value+' to '+list.length+' selected products? Edited descriptions, titles and tags will stay unchanged.'))return;
+ for(const r of list)r.patternEdit=value;
+ $('replaceStyle').checked=false;$('styleInfo').textContent=list.length+' products updated';render();
+};
+
+const reviewPhoto=$('photoReview');
+let photoLinks=[],photoSession=0;
+function reviewImage(src,label){
+ const box=node('figure'),img=new Image();img.src=URL.createObjectURL(src);photoLinks.push(img.src);img.alt=label;
+ box.append(img,node('figcaption',label));return box;
+}
+reviewPhoto.onclose=()=>{photoSession++;photoLinks.forEach(url=>URL.revokeObjectURL(url));photoLinks=[];$('photoGrid').replaceChildren();$('photoAction').onclick=null};
+$('photoClose').onclick=()=>reviewPhoto.close();
+function openVisual(title,caption){
+ $('photoTitle').textContent=title;$('photoCaption').textContent=caption;$('photoAction').hidden=true;
+ $('photoGrid').replaceChildren();reviewPhoto.showModal();return ++photoSession;
+}
+function compareSimilar(r){
+ const other=data.find(p=>p.id===r.similarId&&!p.hiddenPhoto&&!p.excludedLogo);if(!other)return;
+ openVisual(r.similarity===100?'Identical files':'Similar designs','Compare both designs. No products have been merged.');
+ for(const p of [r,other])$('photoGrid').append(reviewImage(p.design,'#'+p.id+' · '+productTitle(p)+' · '+p.file+' · p. '+p.page));
+}
+async function trimPreview(r){
+ const id=openVisual('Preview white border removal','Preparing preview…');
+ let image;
+ try{
+  image=await createImageBitmap(r.design);
+  if(id!==photoSession)return;
+  if(image.width*image.height>16000000)throw Error('Image too large for local trimming.');
+  const box=r.vision.trim,dest=document.createElement('canvas');
+  const x=Math.floor(box.x*image.width),y=Math.floor(box.y*image.height);
+  dest.width=Math.ceil((box.x+box.width)*image.width)-x;dest.height=Math.ceil((box.y+box.height)*image.height)-y;
+  dest.getContext('2d').drawImage(image,-x,-y);
+  const next=await blobOf(dest);
+  if(id!==photoSession)return;
+  $('photoGrid').append(reviewImage(r.design,'Original · '+image.width+' × '+image.height),reviewImage(next,'Proposed · '+dest.width+' × '+dest.height));
+  $('photoCaption').textContent='Check the edges of the design. Only the main image changes. Undo is available until you change the main photo.';
+  $('photoAction').hidden=false;$('photoAction').textContent='Apply crop';
+  $('photoAction').onclick=()=>{reviewPhoto.close();changeMain(r,next,false)};
+ }catch(e){if(id===photoSession)$('photoCaption').textContent=e.message}
+ finally{image?.close?.()}
+}
+async function changeMain(r,photo,undo){
+ setBusy(true);$('stop').hidden=true;
+ try{
+  const test={design:photo};await measureMain(test);if(!test.vision)throw Error('Cannot read image.');
+  const hash=globalThis.crypto?.subtle?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await photo.arrayBuffer()))).join('.'):null;
+  const original=undo?null:r.design;
+  Object.assign(r,test,{hash,original,review:true});
+  message(undo?'Original photo restored.':'Crop applied. Save draft to keep changes.');
+ }catch(e){message(e.message)}finally{setBusy(false)}
+}
+function visualTools(r,card){
+ const v=r.vision;if(!v)return;
+ const bar=node('div');bar.className='visualBar';
+ const grade=node('small','Photo '+v.score+'/100');grade.title='Resolution '+v.resolution+'/70 · edge contrast '+v.detail+'/30';bar.append(grade);
+ if(r.similarId)bar.append(button((r.similarity===100?'Same as #':'Similar to #')+r.similarId,()=>compareSimilar(r)));
+ if(r.original)bar.append(button('Undo crop',()=>changeMain(r,r.original,true)));
+ else if(v.trim)bar.append(button('Preview crop',()=>trimPreview(r)));
+ if(r.logoHint&&!r.sku)bar.append(button('Possible logo · Set aside',()=>{r.checked=false;r.excludedLogo=true;if(pending===r)pending=null;render()}));
+ card.append(bar);
+}
+$('showGallery').onclick=()=>{
+ const list=data.filter(r=>r.checked&&!r.excludedLogo&&!r.hiddenPhoto);
+ if(!list.length)return alert('Select at least one product.');
+ openVisual('Walldecor99 · Design collection','Selected designs only. Check the wording before sharing. The full export ZIP contains private supplier data.');
+ for(const r of list){
+  const {name,description}=publicListing(r),fig=reviewImage(r.design,name);
+  const mini=node('div');mini.className='mini';
+  for(const role of ['room','room2','detail'])if(r[role]){
+   const img=new Image();img.src=URL.createObjectURL(r[role]);photoLinks.push(img.src);img.alt=roleNames[role];
+   img.onclick=()=>{const main=fig.querySelector('img');[main.src,img.src]=[img.src,main.src]};mini.append(img);
+  }
+  for(const v of r.variants||[]){
+   const img=new Image();img.src=URL.createObjectURL(v.image);photoLinks.push(img.src);img.alt=v.name;img.title=v.name;
+   img.onclick=()=>{const main=fig.querySelector('img');[main.src,img.src]=[img.src,main.src]};mini.append(img);
+  }
+  fig.append(mini,node('p',description));$('photoGrid').append(fig);
+ }
+};
+
+function listingFields(r,card,sku,cat){
+ const title=node('input');title.maxLength=160;title.value=productTitle(r);title.setAttribute('aria-label','Product name');
+ const section=node('div');section.className='listing';
+ const nameRow=node('div');nameRow.className='nameRow';
+ const update=()=>{if(!r.titleEdit)title.value=productTitle(r)};
+ const reset=button('Auto',()=>{delete r.titleEdit;update()});
+ nameRow.append(title,reset);
+ title.oninput=()=>r.titleEdit=title.value.trim();title.onblur=update;
+ sku.addEventListener('input',update);cat.addEventListener('change',update);
+ const shade=node('input');shade.placeholder='Colour';shade.maxLength=45;shade.value=colourOf(r);shade.setAttribute('aria-label','Colour');
+ shade.oninput=()=>{r.colourEdit=shade.value.trim();update()};
+ const paletteRow=node('div');paletteRow.className='nameRow';
+ for(const hex of r.swatches||[]){
+  const rgb=hex.slice(1).match(/../g).map(x=>parseInt(x,16));
+  const name=shadeName(...rgb),b=button('',()=>{r.colourEdit=name;shade.value=name;update()});
+  b.title=name+' '+hex;b.setAttribute('aria-label','Use '+name);b.style.backgroundColor=hex;b.className='chip';paletteRow.append(b);
+ }
+ paletteRow.append(shade);
+ const size=node('small',r.photoWidth?r.photoWidth+' × '+r.photoHeight+' px'+(isSmall(r)?' · Low resolution':''):'Colour unknown');
+ if(isSmall(r))size.className='warn';
+ const supplier=node('input');supplier.placeholder='Supplier';supplier.maxLength=80;supplier.value=r.supplier||'';supplier.oninput=()=>r.supplier=supplier.value.trim();supplier.setAttribute('aria-label','Supplier');
+ const internal=node('input');internal.placeholder='Store code';internal.maxLength=45;internal.value=r.shopCode||'';internal.setAttribute('aria-label','Store code');
+ internal.oninput=()=>{r.shopCode=internal.value.trim().toUpperCase();update()};
+ const pair=node('div');pair.className='nameRow';pair.append(supplier,internal);
+ section.append(node('small','PRODUCT NAME'),nameRow,paletteRow,size,pair);card.append(section);
+}
+$('assignMeta').onclick=()=>{
+ const rows=filtered().filter(r=>r.checked&&!r.index&&!r.excludedLogo);
+ const prefix=$('codePrefix').value.trim().toUpperCase(),supplier=$('supplierBatch').value.trim();
+ if(!rows.length)return alert('Select products first.');
+ if(!prefix&&!supplier)return alert('Enter supplier or store code prefix.');
+ if(prefix&&!/^[A-Z0-9][A-Z0-9_-]{0,23}$/.test(prefix))return alert('Use letters A–Z, digits, dash or underscore.');
+ const plan=prefix?codePlan(rows,prefix,data):[],targets=supplier?rows.filter(r=>!r.supplier):[];
+ if(!targets.length&&!plan.length)return alert('These fields are already filled.');
+ if(!confirm('Fill '+targets.length+' supplier names and '+plan.length+' store codes?\n'+plan.slice(0,4).map(([r,k])=>'Page '+r.page+' → '+k).join('\n')))return;
+ targets.forEach(r=>r.supplier=supplier);for(const [r,k] of plan)r.shopCode=k;
+ $('metaStatus').textContent=targets.length+' suppliers filled · '+plan.length+' store codes added';render()
+};
+
+function stats(){
+ const n=data.filter(r=>r.checked&&!r.hiddenPhoto).length;
+ $('stats').textContent=docs.length+(docs.length===1?' PDF   /   ':' PDFs   /   ')+n+' selected   /   '+data.filter(r=>r.excludedLogo).length+' logos set aside   /   '+data.filter(r=>r.checked&&r.room).length+' with room photos   /   '+data.filter(r=>r.checked).reduce((n,r)=>n+photoCount(r),0)+' photos   /   '+data.filter(r=>r.recovered).length+' index previews   /   '+data.filter(r=>r.same).length+' rows with repeated photos';
+ $('export').textContent='Export '+n+' drafts ↓';$('export').disabled=busy||!n;
+}
+function button(text,fn){const b=node('button',text);b.onclick=fn;return b}
+function render(){
+ refreshVisual(data);flagRows(data);stats();$('issues').hidden=!notes.length;
+ const list=filtered();if(offset>=list.length)offset=Math.max(0,Math.floor((list.length-1)/batch)*batch);
+ $('sub').textContent=list.length+' matching rows · '+(pending?'Choose a product for photo #'+pending.id+'. Click Cancel pairing to stop.':'Only checked rows are exported. Prices are in ₹.');
+ if(pending)$('sub').append(button('Cancel pairing',()=>{pending=null;render()}));
+ const main=document.querySelector('main');main.replaceChildren();links.forEach(x=>URL.revokeObjectURL(x));links=[];
+ for(const r of list.slice(offset,offset+batch)){
+  const card=node('article'),top=node('footer'),check=node('input');check.type='checkbox';check.checked=r.checked;check.setAttribute('aria-label','Include row '+r.id);check.onchange=()=>{r.checked=check.checked;stats()};
+  if(r.excludedLogo){
+   card.append(node('b','Excluded logo · p. '+r.page),node('p',r.file));
+   const img=new Image();img.src=URL.createObjectURL(r.design);links.push(img.src);img.alt='Excluded photo';img.style.width='100%';
+   card.append(img,button('Restore for review',async()=>{r.excludedLogo=false;await measureMain(r);r.review=true;r.checked=false;render()}));main.append(card);continue;
+  }
+  const tag=node('small',r.dup?'Duplicate code':r.method+(r.ocr?' · OCR':'')+(r.review?' · Check':''));if(r.review||r.dup)tag.className='warn';
+  top.append(check,node('b','#'+r.id+' · p. '+r.page),tag);card.append(top,node('p',r.file));
+  const pics=node('div');pics.className='pics';
+  for(const role of photoRoles)if(r[role]){
+   const img=new Image();img.src=URL.createObjectURL(r[role]);links.push(img.src);img.alt=roleNames[role];img.title=roleNames[role];
+   img.onclick=()=>{const v=$('viewer');v.querySelector('b').textContent=(r.sku||'#'+r.id)+' · '+role;v.querySelector('img').src=img.src;v.showModal()};
+   const tile=node('div');tile.className='tile';tile.append(img,node('small',roleNames[role]+' · p. '+photoSource(r,role)));
+   if(role!=='design'&&!r.linkedRoom){
+    tile.append(...(r.variants?[]:[button('Make main',async()=>{makeMain(r,role);setBusy(true);try{await measureMain(r)}finally{setBusy(false)}})]),button('Separate',async()=>{
+     const detached=splitPhoto(r,role,data.length+1);data.push(detached);
+     setBusy(true);try{await measureMain(detached)}finally{setBusy(false)}$('filter').value='All rows';$('search').value='';pending=null;
+     offset=Math.floor((filtered().length-1)/batch)*batch;render();message('Separated photo added at the end for review.');
+    }))
+   }
+   pics.append(tile)
+  }
+  card.append(pics);
+  if(r.method==='Check colour crop')card.append(node('p','Check full page · नीचे Fix colour crop से सही हिस्से चुनें।'));
+  if(r.variants?.length){
+   const strip=node('div');strip.className='shadeStrip';
+   for(const [j,v] of r.variants.entries()){
+    const tile=node('div'),img=new Image(),field=node('input');
+    img.src=URL.createObjectURL(v.image);links.push(img.src);img.alt=v.name;
+    img.onclick=()=>{const dlg=$('viewer');dlg.querySelector('b').textContent=v.name;dlg.querySelector('img').src=img.src;dlg.showModal()};
+    field.value=v.name;field.maxLength=45;field.setAttribute('aria-label','Colour option '+(j+2));
+    field.onchange=()=>{v.name=field.value.trim()||'Colour '+(j+2);field.value=v.name;img.alt=v.name};
+    const code=node('input');code.placeholder='Colour SKU';code.value=v.sku||'';code.maxLength=60;code.setAttribute('aria-label','Colour SKU '+(j+2));
+    code.oninput=()=>v.sku=code.value.trim().toUpperCase();
+    const swap=button('Set main',async()=>{
+     const old=colourOf(r);if(v.page)[r.page,v.page]=[v.page,r.page];
+     [r.design,v.image]=[v.image,r.design];[r.sku,v.sku]=[v.sku||'',r.sku||''];
+     r.colourEdit=v.name;v.name=old||'Other colour';
+     if(/^Colour \d+$/.test(r.colourEdit))delete r.colourEdit;
+     for(const k of ['original','vision','similarId','logoHint','visualPattern','swatches','shade','photoWidth','photoHeight','hash'])delete r[k];
+     r.checked=false;r.review=true;setBusy(true);
+     try{await measureMain(r);$('filter').value='Check details';$('search').value='';offset=Math.max(0,Math.floor(filtered().indexOf(r)/batch)*batch);message('New main colour · verify codes, title and price before export.')}finally{setBusy(false)}
+    });
+    tile.append(img,node('small','p. '+(v.page||r.page)),field,code,swap);strip.append(tile)
+   }
+   card.append(node('b','Colour options'),strip);
+  }
+  if(r.requiresRoom&&!r.room)card.append(node('p','Room missing · reimport as Single colour with a room page before exporting.'));
+  if(!r.index)card.append(button(r.linkedRoom?'Crop main colour':'Fix colour crop',()=>openColourFix(r)));
+  const meta=[r.variants?.length?(r.variants.length+1)+' colours':'',photoCount(r)>1?'1 product · '+photoCount(r)+' photos':'',r.fullCode&&r.fullCode!==r.sku?r.fullCode:'',r.sqft?'Separate sq ft rate':'',r.recovered?'Low resolution · check original':''].filter(Boolean);
+  if(meta.length)card.append(node('div',meta.join('  ·  ')));
+  const source=button('PDF · Page '+r.page,()=>{
+   $('collection').value=String(r.doc);$('page').value=r.page;tool.showModal();viewPage()
+  });
+  const trace=node('footer');trace.append(button('Compare',()=>compareRow(r)),source);
+  if(r.same||r.conflict){
+   const warning=node('small',[r.same?'Same photo as #'+r.same:'',r.conflict?'Conflicting labels':''].filter(Boolean).join(' · '));
+   warning.className='warn';trace.append(warning)
+  }
+  card.append(trace);visualTools(r,card);
+  const sku=node('input'),price=node('input'),cat=node('select');cats(cat);cat.value=r.category;cat.onchange=()=>r.category=cat.value;
+  sku.value=r.sku;sku.placeholder='Supplier code';sku.maxLength=60;sku.oninput=()=>r.sku=sku.value.trim().toUpperCase();sku.onblur=()=>{flagRows(data);stats()};
+  price.type='number';price.min='0';price.step='.01';price.value=r.price;price.placeholder='Price ₹';price.title='Unit price / MRP ₹';price.oninput=()=>r.price=price.value;
+  for(const [e,k] of [[sku,'Supplier code'],[price,'Price ₹'],[cat,'Category']])e.setAttribute('aria-label',k);
+  const actions=node('footer');
+  if(pending&&pending!==r&&r.doc===pending.doc&&!r.index&&photoCount(r)<3){
+   const attach=key=>{
+    if(pending.sku&&r.sku&&pending.sku!==r.sku&&!confirm('Different codes. Keep '+r.sku+' and use '+pending.sku+' as a photo only?'))return;
+    if(['price','sqft'].some(k=>r[k]&&pending[k]&&r[k]!==pending[k])&&!confirm('Prices differ. Keep the target product prices?'))return;
+    if(attachPhoto(r,pending,key)){r.sqft ||= pending.sqft;r.sku ||= pending.sku;r.price ||= pending.price;pending=null;render()}
+   };
+   if(!r.room||!r.room2)actions.append(button('Attach room '+(r.room?'2':'1'),()=>attach(r.room?'room2':'room')));
+   if(!r.detail)actions.append(button('Attach detail',()=>attach('detail')));
+  }else if(!pending&&!r.variants&&photoCount(r)===1&&!r.index)actions.append(button('Use as room / detail',()=>{
+   pending=r;$('files').value=String(r.doc);$('filter').value='All rows';$('search').value='';offset=0;render()
+  }));
+  actions.append(button('Verified ✓',()=>{r.checked=true;r.review=false;r.conflict=false;render()}));
+  listingFields(r,card,sku,cat);card.append(sku,price);
+  if(r.sqft||r.fullCode){
+   const rates=node('label','₹ / sq ft');rates.className='ratesRow';
+   const area=node('input');area.type='number';area.min=0;area.step='.01';area.value=r.sqft||'';area.placeholder='Optional';
+   area.oninput=()=>r.sqft=area.value;rates.append(area);card.append(rates)
+  }
+  card.append(cat);copyFields(r,card);card.append(actions);main.append(card)
+ }
+ $('pg').textContent=list.length?(offset+1)+'–'+Math.min(offset+batch,list.length)+' / '+list.length:'No matching rows';
+ $('prev').disabled=!offset;$('next').disabled=offset+batch>=list.length;
+}
+document.querySelector('#viewer button').onclick=()=>$('viewer').close();
+for(const key of ['search','filter','files'])$(key).oninput=()=>{offset=0;render()};
+for(const key of ['all','none','fill','bulk'])$(key).onclick=()=>{
+ const list=filtered().filter(r=>!r.excludedLogo);
+ if(key==='fill'&&!(+$('gridprice').value>0))return alert('Enter a positive price.');
+ for(const r of list){if(key==='all'||key==='none')r.checked=key==='all'&&!r.recovered;else if(r.checked){if(key==='bulk')r.category=$('cat').value;else if(!r.price)r.price=$('gridprice').value}}
+ render()
+};
+$('next').onclick=()=>{offset+=batch;render();$('workspace').scrollIntoView()};
+$('prev').onclick=()=>{offset-=batch;render();$('workspace').scrollIntoView()};
+const rateDialog=$('priceReview');
+let plan=null,undoRates=null;
+$('csvInput').onchange=async e=>{
+ const file=e.target.files[0];e.target.value='';if(!file)return;
+ if(file.size>2000000)return alert('Use a two-column CSV smaller than 2 MB.');
+ try{$('sheet').value=await file.text();$('rateInfo').textContent=file.name+' · Review the column and prices below.'}catch{alert('Could not read CSV. Paste the two columns instead.')}
+};
+$('match').onclick=()=>{
+ if(!$('sheet').value.trim())return alert('Paste SKU and price columns, or open a CSV.');
+ flagRows(data);
+ const key=$('targetPrice').value,rows=filtered(),replace=$('overwrite').checked;
+ const {matches,details,invalid,conflicts}=ratesFor($('sheet').value,rows,key,replace,$('matchBy').value);
+ plan={key,matches};
+ const title=key==='price'?'Unit price / MRP':'Rate per sq ft';
+ $('rateTitle').textContent=title+' · '+matches.length+' changes · '+(details.length-matches.length)+' skipped';
+ $('rateReason').textContent=invalid+' invalid lines · '+conflicts+' conflicting codes · '+(replace?'Existing prices may change':'Existing prices protected');
+ const body=$('rateBody');body.replaceChildren();
+ for(const fields of details){
+  const tr=node('tr');for(const v of fields)tr.append(node('td',v));
+  if(['Fill','Replace'].includes(fields[3]))tr.className='change';
+  body.append(tr);
+ }
+ $('commitPrice').textContent='Apply '+matches.length+' changes';$('commitPrice').disabled=!matches.length;
+ rateDialog.showModal();
+};
+$('closePrice').onclick=()=>rateDialog.close();
+$('commitPrice').onclick=()=>{
+ const {matches,key}=plan;
+ undoRates={key,values:matches.map(([r,v])=>[r,r[key]||'',v])};
+ for(const [r,v] of matches)r[key]=v;
+ $('undoPrice').hidden=false;$('overwrite').checked=false;
+ $('rateInfo').textContent=matches.length+' rates applied';rateDialog.close();render()
+};
+$('undoPrice').onclick=()=>{
+ const {key,values}=undoRates;let count=0;
+ for(const [r,old,v] of values)if(r[key]===v){r[key]=old;count++}
+ $('rateInfo').textContent=count+' rates restored · later edits kept';
+ undoRates=null;$('undoPrice').hidden=true;render()
+};
+const compare=$('compare');
+let compareId=0,compareURLs=[];
+function releasePhotos(){for(const url of compareURLs)URL.revokeObjectURL(url);compareURLs=[]}
+compare.onclose=()=>{compareId++;releasePhotos();$('original').width=1;$('proof').replaceChildren()};
+$('closeCompare').onclick=()=>compare.close();
+async function compareRow(r){
+ const id=++compareId;
+ $('compareTitle').textContent=r.file+' · p. '+r.page;
+ $('proofCode').value=r.sku;$('proofPrice').value=r.price;$('proofArea').value=r.sqft||'';
+ $('proof').replaceChildren();releasePhotos();
+ for(const kind of photoRoles)if(r[kind]){
+  const img=new Image();img.src=URL.createObjectURL(r[kind]);compareURLs.push(img.src);img.alt=kind;
+  $('proof').append(node('small',roleNames[kind]+' · p. '+photoSource(r,kind)),img);
+ }
+ $('proofNote').textContent=r.recovered?'Index preview · low resolution':r.fullCode||r.method;
+ $('original').hidden=true;$('compareStatus').textContent='Opening page…';$('approve').disabled=true;
+ $('approve').onclick=()=>{
+  if(!$('proofCode').value.trim()&&!r.shopCode)return alert('Enter the supplier code or assign a store code.');
+  if(!['proofPrice','proofArea'].every(k=>$(k).reportValidity()))return;
+  r.sku=$('proofCode').value.toUpperCase().trim();r.price=$('proofPrice').value;r.sqft=$('proofArea').value;
+  r.checked=true;r.review=false;r.conflict=false;compare.close();render();
+ };
+ compare.showModal();let doc;
+ try{
+  doc=await openFile(docs[r.doc].file);
+  const c=await raster(await doc.getPage(r.page));if(id!==compareId)return;
+  const v=$('original');v.width=c.width;v.height=c.height;v.getContext('2d').drawImage(c,0,0);
+  $('compareStatus').textContent='';v.hidden=false;$('approve').disabled=false;
+ }catch(e){if(id===compareId)$('compareStatus').textContent='Cannot open source page. '+e.message}
+ finally{await doc?.destroy()}
+}
+// Only the signed-in dashboard can persist this snapshot. No Firebase SDK or credentials in this page.
+window.readV12 = selected => {
+ if(busy)throw Error('Wait for extraction to finish.');
+ flagRows(data);
+ return data.filter(r=>!r.index&&!r.hiddenPhoto&&!r.excludedLogo&&(!selected||r.checked)).map(r=>{
+  if((r.requiresRoom||r.linkedRoom)&&!r.room)throw Error('Link a room on page '+r.page);
+  const meta=contentFor(r);
+  return {file:r.file,page:r.page,label:r.category,category:categoryKeys[r.category]||'',
+   name:publicListing(r).name,description:meta.description,design:meta.design,code:r.shopCode||'',
+   price:Number(r.price||0),review:!!(r.review||r.dup||r.same||!r.sku||!r.checked),
+   room:r.room,room2:r.room2,detail:r.detail,
+   colours:[{image:r.design,sku:r.sku,name:colourOf(r),page:r.page},
+    ...(r.variants||[]).map(v=>({image:v.image,sku:v.sku,name:v.name,page:v.page||r.page}))]};
+ });
+};
+$('customerZip').onclick=async()=>{
+ const list=data.filter(r=>r.checked&&!r.hiddenPhoto&&!r.excludedLogo);
+ if(!list.length)return alert('Select at least one product.');
+ if(!confirm('Create a customer gallery with '+list.length+' selected products across all files? Check embedded branding and edited text before sharing.'))return;
+ setBusy(true);$('stop').hidden=true;message('Preparing customer gallery…');
+ try{
+  const a=node('a','Download customer ZIP again');a.href=URL.createObjectURL(await pack(list,true));a.download='Walldecor99-Gallery.zip';
+  message('Extract the ZIP and open index.html. ');$('msg').append(a);a.click()
+ }catch(e){message('Export failed. '+e.message)}finally{setBusy(false)}
+};
+$('export').onclick=async()=>{
+ flagRows(data);const chosen=data.filter(r=>r.checked&&!r.hiddenPhoto&&!r.excludedLogo);if(!chosen.length)return;
+ const ids=chosen.map(r=>r.shopCode).filter(Boolean);
+ if(ids.length!==new Set(ids).size)return alert('Store codes must be unique. Check duplicate store codes.');
+ if(chosen.some(r=>Number(r.price)<0||Number(r.sqft)<0))return alert('Check negative prices.');
+ const uncertain=chosen.filter(r=>r.review||r.dup||r.same||!r.sku).length;
+ if(chosen.some(r=>r.recovered)&&!confirm('Include low-resolution index photos in this export?'))return;
+ if(!confirm('Export all '+chosen.length+' checked drafts across all files? '+uncertain+' flagged for review.'))return;
+ setBusy(true);$('stop').hidden=true;message('Creating ZIP…');
+ try{
+  const link=node('a','Download ZIP again');link.download='Walldecor99-Products.zip';link.href=URL.createObjectURL(await pack(chosen));message('ZIP ready. ');$('msg').append(link);link.click()
+ }catch(e){message('Export failed. Select fewer products. '+e.message)}
+ finally{setBusy(false)}
+};
+const cv=$('canvas'),ctx=cv.getContext('2d'),tool=$('tool');
+let background,boxes=[],start,loaded=-1,loadId=0;
+let layouts={},categoriesByLayout={};
+try{categoriesByLayout=JSON.parse(localStorage.getItem('wd-layout-categories')||'{}')}catch{}
+try{layouts=JSON.parse(localStorage.getItem('wd-layouts')||'{}')}catch{}
+function refreshPresets(){
+ const current=$('preset').value;
+ populate($('preset'),[['Auto detect',''],...Object.keys(layouts).map(k=>[k,k])]);
+ if(Object.hasOwn(layouts,current))$('preset').value=current;
+}
+refreshPresets();
+$('preset').onchange=()=>{
+ const name=$('preset').value;if(name&&$('groupMode').value==='bloom')$('groupMode').value='auto';
+ if(categories.includes(categoriesByLayout[name]))$('cat').value=categoriesByLayout[name];
+ message(name?'Saved crops will be applied to all pages for review. Choose Auto detect for mixed layouts.':'Auto detect · Check category before adding PDFs.');
+};
+function saveLayouts(){
+ refreshPresets();
+ try{localStorage.setItem('wd-layouts',JSON.stringify(layouts));localStorage.setItem('wd-layout-categories',JSON.stringify(categoriesByLayout))}catch{$('hint').textContent='Layout saved for this tab only.'}
+}
+function listLayouts(){populate($('layouts'),[['Load layout',''],...Object.keys(layouts).map(k=>[k,k])])}
+let fixRow=null;
+function fixMode(row){
+ fixRow=row;
+ for(const k of ['collection','page','show','layouts','remove'])$(k).disabled=!!row;
+ $('colourHelp').hidden=$('colourFoot').hidden=!row;
+ $('rangeRow').style.display=row?'none':'flex';
+ tool.querySelector('b').textContent=row?'Fix colour crop · #'+row.id:'Crop & reuse layout';
+}
+tool.onclose=()=>{fixMode(null);loadId++};
+function openColourFix(row){
+ fixMode(row);$('colourHelp').textContent=row.linkedRoom?'मुख्य रंग पर एक बॉक्स बनाएँ। बाकी रंग और रूम सुरक्षित रहेंगे।':'पहले मुख्य फोटो फिर हर अतिरिक्त रंग के लिए बॉक्स बनाएँ।';$('collection').value=String(row.doc);$('page').value=row.page;
+ $('saveColour').disabled=true;$('colourCount').textContent='Opening page…';tool.showModal();viewPage();
+}
+$('saveColour').onclick=async()=>{
+ const r=fixRow;
+ if(!r||loaded!==r.doc||boxes.length<(r.linkedRoom?1:2)||busy)return;
+ const selected=boxes.slice(),src=background;
+ $('saveColour').disabled=true;
+ try{
+  const [design,...others]=await Promise.all(selected.map(b=>crop(src,b)));
+  if(fixRow!==r||background!==src)return;
+  const variants=r.linkedRoom?r.variants:others.map((image,i)=>({image,sku:r.variants?.[i]?.sku||"",name:r.variants?.[i]?.name||'Colour '+(i+2)}));
+  for(const k of ['original','vision','similarId','logoHint','visualPattern','swatches','shade','photoWidth','photoHeight','hash'])delete r[k];
+  Object.assign(r,{design,variants,review:true,checked:false,method:'Colour crop'});
+  tool.close();setBusy(true);await measureMain(r);$('filter').value='Check details';$('search').value='';$('files').value=String(r.doc);
+  offset=Math.max(0,Math.floor(filtered().indexOf(r)/batch)*batch);
+  message('Updated #'+r.id+' · Check other rows from this page before selecting. Room photos retained. Save draft to keep edits.');
+ }catch(e){$('hint').textContent=e.message}finally{if(busy)setBusy(false);$('saveColour').disabled=false}
+};
+function paint(extra){
+ ctx.drawImage(background,0,0);ctx.lineWidth=4;ctx.strokeStyle='#007356';ctx.fillStyle='#1ab69340';
+ for(const b of extra?[...boxes,extra]:boxes){const r=canvasRegion(b,cv);ctx.fillRect(r.x,r.y,r.width,r.height);ctx.strokeRect(r.x,r.y,r.width,r.height);
+ if(fixRow){
+  const i=boxes.includes(b)?boxes.indexOf(b):boxes.length;
+  ctx.save();ctx.font='bold 32px sans-serif';ctx.fillStyle='#163d34';ctx.fillRect(r.x,r.y,165,43);ctx.fillStyle='white';
+  ctx.fillText(i?'Colour '+(i+1):'Main',r.x+5,r.y+32);ctx.restore();
+ }}
+ if(fixRow){$('colourCount').textContent=boxes.length+' boxes';$('saveColour').disabled=fixRow.linkedRoom?boxes.length!==1:boxes.length<2}
+}
+function point(e){const b=cv.getBoundingClientRect();return [Math.min(1,Math.max(0,(e.clientX-b.left)/b.width)),Math.min(1,Math.max(0,(e.clientY-b.top)/b.height))]}
+function rectangle(e){const [x,y]=point(e);return {x:Math.min(x,start[0]),y:Math.min(y,start[1]),width:Math.abs(x-start[0]),height:Math.abs(y-start[1])}}
+cv.onpointerdown=e=>{if(!background||busy||fixRow?.linkedRoom&&boxes.length>=1)return;start=point(e);cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{if(start)paint(rectangle(e))};
+cv.onpointercancel=()=>{start=null;if(background)paint()};
+cv.onpointerup=e=>{if(!start)return;const box=rectangle(e);start=null;if(box.width>.015&&box.height>.015)boxes.push(box);paint()};
+$('erase').onclick=()=>{boxes=[];if(background)paint()};
+$('undo').onclick=()=>{boxes.pop();if(background)paint()};
+$('save').onclick=()=>{if(!boxes.length)return alert('Draw a box first.');const name=prompt('Supplier layout name')?.trim();if(!name||name==='__proto__')return;if(Object.hasOwn(layouts,name)&&!confirm('Replace this layout?'))return;layouts[name]=boxes.slice();categoriesByLayout[name]=$("cat").value;saveLayouts();listLayouts();$('layouts').value=name};
+$('remove').onclick=()=>{const k=$('layouts').value;if(k&&confirm('Delete '+k+'?')){delete layouts[k];delete categoriesByLayout[k];saveLayouts();listLayouts()}};
+$('layouts').onchange=()=>{if($('layouts').value&&background){boxes=layouts[$('layouts').value].slice();paint()}};
+async function viewPage(){
+ const id=++loadId,i=+$('collection').value,f=docs[i],n=+$('page').value;
+ loaded=-1;cv.width=1;cv.height=1;background=null;start=null;boxes=[];listLayouts();
+ if(!Number.isInteger(n)||n<1||n>f.count){$('hint').textContent='Select page 1–'+f.count;return}
+ let doc;
+ try{
+  $('hint').textContent='Opening page…';doc=await openFile(f.file);const img=await raster(await doc.getPage(n));
+  if(id!==loadId)return;
+  loaded=i;background=img;cv.width=img.width;cv.height=img.height;paint();$('range').value=n;
+  $('hint').textContent=fixRow?.linkedRoom?'One box on the main colour':fixRow?'2+ boxes · Save layout to reuse with Main + colours on similar PDFs.':'Drag around each design. Enter matching pages below, for example 2-5, 8. This adds new review rows.';
+ }catch(e){$('hint').textContent=e.message}finally{await doc?.destroy()}
+}
+$('edit').onclick=()=>{if(!docs.length)return;$('collection').value=$('files').value||'0';$('page').value=1;tool.showModal();viewPage()};
+$('collection').onchange=()=>{$('page').value=1;viewPage()};
+$('show').onclick=viewPage;$('closeTool').onclick=()=>tool.close();
+$('apply').onclick=async()=>{
+ const idx=loaded;
+ if(idx<0||!boxes.length)return alert('Open a page and draw boxes first.');
+ const nums=new Set();
+ for(const part of $('range').value.split(',')){
+  const m=part.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/);
+  if(!m||+m[1]<1||+(m[2]||m[1])>docs[idx].count||+(m[2]||m[1])<+m[1])return alert('Check page range.');
+  for(let n=+m[1];n<=+(m[2]||m[1]);n++)nums.add(n);
+ }
+ const selected=boxes.slice();tool.close();setBusy(true);cancel=false;
+ let doc;
+ try{doc=await openFile(docs[idx].file);await scan(doc,idx,[...nums],selected);$('filter').value='Check details';$('files').value=String(idx);$('search').value='';offset=0;message('Check added crops. Deselect overlapping originals before export.')}
+ catch(e){message(e.message)}finally{await doc?.destroy();setBusy(false)}
+};
+
+
+message('Loading PDF engine…');
+init().then(()=>{
+ $('sharedDemo').disabled=$('autoDemo').disabled=$('meloDemo').disabled=$('colourDemo').disabled=$('pageDemo').disabled=$('roomDemo').disabled=$('demo').disabled=$('choose').disabled=false;
+ message('Ready · PDF इंजन तैयार है। Add PDFs से कैटलॉग चुनें।');
+}).catch(showProblem);
+
+})().catch(showProblem);
+</script></html>
