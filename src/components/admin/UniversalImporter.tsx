@@ -1,3 +1,4 @@
+import {reviewCategory} from '../../utils/reviewCategories';
 import {Compare136} from './Compare136';
 import {listing,repeatedPhotos,supplierGroups} from '../../utils/listing135';
 import {Margin,CustomerCard} from './Listing135';
@@ -427,7 +428,9 @@ async function suggestPage(page:HybridPage,result:GeminiPageParseResult,jpeg:str
   const changes:Suggestion[]=[];
   const bitmap=await createImageBitmap(await (await fetch(jpeg)).blob());
   try{
-    const items=result.products.filter(s=>s.categoryId===page.category && s.confidence>=.85);
+    const category = reviewCategory(page.category);
+    if (!category) return [];
+    const items=result.products.filter(s=>reviewCategory(s.categoryId)===category && s.confidence>=.85);
     const samples=await Promise.all(items.map(async s=>{
       const crop=await cropBox(bitmap,s.swatchBox);
       return {s,crop,pixels:crop&&await signature(crop)};

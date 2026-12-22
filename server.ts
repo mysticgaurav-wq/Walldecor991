@@ -1,3 +1,4 @@
+import {reviewCategory} from './src/utils/reviewCategories.ts';
 import 'dotenv/config';
 import express from 'express';
 import fs from 'node:fs';
@@ -133,6 +134,7 @@ async function startServer() {
     try {
       actor = await authorizePrivilegedRequest(req.headers.authorization, {
         requiredCategoryId: requestedCategoryId,
+        smartReview: context?.mode === 'v12-review',
         requireExplicitCategoryForScopedStaff: true,
       });
     } catch (authErr) {
@@ -142,6 +144,14 @@ async function startServer() {
       return;
     }
 
+    if (context?.mode === 'v12-review') {
+      const category = reviewCategory(context.defaultCategoryId);
+      if (!category) {
+        res.status(400).json({error:'Unsupported Smart Review category.'});
+        return;
+      }
+      context.defaultCategoryId = category;
+    }
     const rateCheck = geminiRateLimiter.check(actor.uid);
     if (!rateCheck.allowed) {
       res.setHeader('Retry-After', String(rateCheck.retryAfterSeconds));
@@ -182,7 +192,7 @@ async function startServer() {
       // Enforce staff category restrictions on extracted product items as well
       if (actor.role === 'staff' && actor.assignedCategories.length > 0) {
         result.products = result.products.filter((item) =>
-          isCategoryAuthorized(actor, item.categoryId, true)
+          isCategoryAuthorized(actor, item.categoryId, true, context?.mode === 'v12-review')
         );
       }
 

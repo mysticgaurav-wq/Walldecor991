@@ -1,3 +1,4 @@
+import {productGallery} from '../utils/productGallery';
 import {
   collection,
   deleteDoc,
@@ -632,12 +633,7 @@ export async function publishDraftToProductInFirestore(
     description: draft.description || `${draft.name} curated for WALLDECOR99 interiors.`,
     installationInfo: 'Professional surface preparation and installation recommended.',
     mainImage: publishedMainImage,
-    images: [
-      ...(publishedMainImage ? [publishedMainImage] : []),
-      ...(publishedMediaGallery?.lifestyle && publishedMediaGallery.lifestyle !== publishedMainImage
-        ? [publishedMediaGallery.lifestyle]
-        : []),
-    ],
+    images: productGallery(publishedMainImage ? [publishedMainImage] : [], publishedMediaGallery),
     thumbnailImage: publishedMediaGallery?.thumbnail || publishedMainImage,
     visualizerTextureImage: publishedMediaGallery?.textureApprovedForVisualizer ? publishedMediaGallery?.texture : undefined,
     mediaGallery: publishedMediaGallery,
