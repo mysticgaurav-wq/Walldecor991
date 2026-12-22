@@ -1,3 +1,6 @@
+import {reviewCategory,reviewCategories} from '../src/utils/reviewCategories.ts';
+import {productGallery} from '../src/utils/productGallery.ts';
+import {normalizeCategoryId} from '../server/geminiPdfParser.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -6,7 +9,7 @@ import {sanitizeExtractedProduct,parseCataloguePageWithGemini} from '../server/g
 const source=readFileSync('src/components/admin/UniversalImporter.tsx','utf8');
 const code=stripTypeScriptTypes(source.slice(source.indexOf('async function cropBox'),source.indexOf('type HybridTarget')));
 const fakeDocument={createElement(){let value=0;return {getContext:()=>({drawImage(img,x){value=img.value??(x>300?200:30)},getImageData:()=>({data:new Uint8ClampedArray(256).fill(value)})}),toBlob:cb=>cb({value})}}};
-const suggest=Function('createImageBitmap','document',code+';return suggestPage')(async img=>({value:img.value,width:1000,height:1000,close(){}}),fakeDocument);
+const suggest=Function('reviewCategory','createImageBitmap','document',code+';return suggestPage')(reviewCategory,async img=>({value:img.value,width:1000,height:1000,close(){}}),fakeDocument);
 const page={category:'wallpaper',targets:[{image:{value:31},sku:'',name:'Colour 2',main:true,canWrite:true}]};
 const item={supplierSku:'AA-32',categoryId:'wallpaper',confidence:.94,color:'Grey',description:'Grey lines',swatchBox:{xmin:0,ymin:0,xmax:300,ymax:800},roomPreviewBox:{xmin:310,ymin:0,xmax:990,ymax:990}};
 const check=(products,p=page)=>suggest(p,{products},'data:image/jpeg;base64,AAAA');
@@ -33,4 +36,30 @@ test('mocked usage includes reasoning tokens',async()=>{
  const r=await parseCataloguePageWithGemini({pageNumber:4,context:{mode:'v12-review'},imageBase64:'AAAA',mimeType:'image/jpeg'});
  assert.deepEqual(r.usage,{input:123,output:85});
  }finally{globalThis.fetch=before}
+});
+
+test('all importer category IDs map to supported Gemini categories',()=>{
+ const html=readFileSync('public/importer-v12/index.html','utf8');
+ const keys=JSON.parse(html.match(/const categoryKeys=(\{[^;]+\});/)[1].replaceAll("'",'"'));
+ assert.deepEqual(Object.values(keys).map(reviewCategory).sort(),[...reviewCategories].sort());
+ assert.equal(reviewCategory('unknown'),undefined);
+});
+test('Green walls, Curtains and Mosaic tiles accept valid matches only',async()=>{
+ for(const [category,raw] of [['artificial-plants-green-walls','green-walls'],['curtains','Curtains'],['mosaic-tiles','Mosaic tiles']]){
+   const categoryId=normalizeCategoryId(raw);
+   assert.equal(categoryId,reviewCategory(category));
+   const suggestions=await check([{...item,categoryId}],{...page,category});
+   assert.equal(suggestions.length,1);assert.equal(suggestions[0].selected,false);
+   assert.equal((await check([item],{...page,category})).length,0);
+ }
+});
+test('publish all four customer photos and restore old galleries without duplicates',()=>{
+ const media={lifestyle:'/room1',preview:'https://example.org/room2',closeup:'/detail',thumbnail:'/thumb',texture:'/texture'};
+ const expected=['/main','/room1','https://example.org/room2','/detail'];
+ for(const a of [['/main'],['/main','/room1'],expected])assert.deepEqual(productGallery(a,media),expected);
+ assert.deepEqual(productGallery(['/main'],{preview:'/main',closeup:'/room',lifestyle:'/room'}),['/main','/room']);
+});
+test('exclude private, malformed and non-public extra photo references',()=>{
+ for(const ref of ['/private-drafts/x','https://example.org/o/private-drafts%2Fx','//host/x','data:image/png,abcd','/private-catalogues/file','javascript:x','/%zz'])
+   assert.deepEqual(productGallery(['/main'],{preview:ref}),['/main']);
 });

@@ -1,3 +1,4 @@
+import {reviewCategory} from '../utils/reviewCategories';
 import { auth } from '../firebase/config';
 import {
   classifyStorageError,
@@ -91,6 +92,9 @@ export async function parsePdfPageViaServer(params: {
 }): Promise<GeminiPageParseResult> {
   if (params.signal?.aborted) {
     throw new DOMException('Gemini extraction cancelled.', 'AbortError');
+  }
+  if (params.hybridCategory !== undefined && !reviewCategory(params.hybridCategory)) {
+    throw new Error('Unsupported Smart Review category. Use local review for this page.');
   }
   const authHeader = await getBearerAuthHeader();
   params.signal?.throwIfAborted();

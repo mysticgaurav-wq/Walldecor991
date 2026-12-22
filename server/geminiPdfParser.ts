@@ -1,21 +1,10 @@
+import {reviewCategories} from '../src/utils/reviewCategories.ts';
 import path from 'node:path';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 
 export const GEMINI_PDF_PARSER_MODEL = 'gemini-4-hydrogen';
 
-export const ALLOWED_CATEGORIES = [
-  'wallpaper',
-  'wall-panels',
-  'uv-marble-sheets',
-  'flooring',
-  'blinds',
-  'glass-film',
-  'artificial-grass',
-  'green-walls',
-  'artificial-plants',
-  'ceiling',
-  'customized-wallpaper',
-] as const;
+export const ALLOWED_CATEGORIES = reviewCategories;
 
 export type AllowedCategoryId = (typeof ALLOWED_CATEGORIES)[number];
 
@@ -94,6 +83,8 @@ export function normalizeCategoryId(raw: unknown, fallback = 'wallpaper'): Allow
   if ((ALLOWED_CATEGORIES as readonly string[]).includes(s)) {
     return s as AllowedCategoryId;
   }
+  if (/^curtains?$/.test(s)) return 'curtains';
+  if (/^mosaic[ -]tiles?$/.test(s)) return 'mosaic-tiles';
   if (s.includes('marble') || s.includes('uv')) return 'uv-marble-sheets';
   if (s.includes('panel') || s.includes('wpc') || s.includes('flut') || s.includes('pvc')) return 'wall-panels';
   if (s.includes('floor') || s.includes('spc') || s.includes('wooden') || s.includes('laminate')) return 'flooring';
@@ -126,7 +117,7 @@ export function normalizePriceUnit(raw: unknown, categoryId: AllowedCategoryId):
   if (categoryId === 'flooring' || categoryId === 'blinds' || categoryId === 'glass-film' || categoryId === 'artificial-grass') {
     return 'per sqft';
   }
-  if (categoryId === 'artificial-plants') return 'per piece';
+  if (['artificial-plants','mosaic-tiles','curtains'].includes(categoryId)) return 'per piece';
   return 'per roll';
 }
 
@@ -194,7 +185,7 @@ export function projectNormalizedBoxToPixels(
 }
 
 function defaultCoverageForCategory(categoryId: AllowedCategoryId, unit: AllowedPriceUnit): number {
-  if (unit === 'per sqft') return 1;
+  if (unit === 'per sqft' || categoryId === 'curtains' || categoryId === 'mosaic-tiles') return 1;
   if (categoryId === 'uv-marble-sheets') return 32;
   if (categoryId === 'wall-panels') return 5;
   if (categoryId === 'green-walls') return 2.78;
@@ -412,7 +403,7 @@ const PAGE_PARSE_RESPONSE_SCHEMA = {
           nameHi: { type: Type.STRING, description: 'Natural Hindi translation of the product name.' },
           categoryId: {
             type: Type.STRING,
-            description: 'One of: wallpaper, wall-panels, uv-marble-sheets, flooring, blinds, glass-film, artificial-grass, green-walls, artificial-plants, ceiling, customized-wallpaper.',
+            description: 'One of: ' + ALLOWED_CATEGORIES.join(', ') + '.',
           },
           subcategory: { type: Type.STRING, description: 'Subcategory such as Botanical Floral, 3D Geometric, Textured Linen, Fluted WPC, UV Marble.' },
           brand: { type: Type.STRING },

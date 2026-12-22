@@ -54,6 +54,7 @@ export interface AuthzDependencies {
 export interface AuthorizeRequestOptions {
   requiredCategoryId?: string;
   requireExplicitCategoryForScopedStaff?: boolean;
+  smartReview?: boolean;
   allowSuperAdminOnly?: boolean;
   /**
    * Defaults to true for sensitive server operations so role deactivation or
@@ -236,7 +237,8 @@ export async function resolvePrivilegedActor(
 export function isCategoryAuthorized(
   actor: AuthorizedActor,
   categoryId?: string,
-  requireExplicitForScopedStaff = false
+  requireExplicitForScopedStaff = false,
+  smartReview = false
 ): boolean {
   if (actor.role === 'super_admin') return true;
   if (actor.assignedCategories.length === 0) return true;
@@ -244,6 +246,9 @@ export function isCategoryAuthorized(
   if (!trimmed) {
     return !requireExplicitForScopedStaff;
   }
+  // The importer stores Green Walls under a legacy ID. Limit the alias to review.
+  if (smartReview && trimmed === 'green-walls' &&
+      actor.assignedCategories.includes('artificial-plants-green-walls')) return true;
   return actor.assignedCategories.includes(trimmed);
 }
 
@@ -297,7 +302,8 @@ export async function authorizePrivilegedRequest(
     !isCategoryAuthorized(
       actor,
       options.requiredCategoryId,
-      Boolean(options.requireExplicitCategoryForScopedStaff)
+      Boolean(options.requireExplicitCategoryForScopedStaff),
+      options.smartReview
     )
   ) {
     throw new AuthzError(

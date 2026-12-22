@@ -1,3 +1,4 @@
+import {productGallery} from '../utils/productGallery';
 import {
   DocumentSnapshot,
   QueryConstraint,
@@ -122,7 +123,7 @@ export function docToProduct(id: string, data: Record<string, unknown>): Product
     description: String(data.description || ''),
     installationInfo: String(data.installationInfo || ''),
     mainImage,
-    images: images.length > 0 ? images : mainImage ? [mainImage] : [],
+    images: productGallery(images.length ? images : mainImage ? [mainImage] : [], data.mediaGallery as Product['mediaGallery']),
     thumbnailImage: typeof data.thumbnailImage === 'string' ? data.thumbnailImage : mainImage,
     visualizerTextureImage:
       typeof data.visualizerTextureImage === 'string' ? data.visualizerTextureImage : mainImage,

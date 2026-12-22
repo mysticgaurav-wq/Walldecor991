@@ -277,6 +277,10 @@ describe('WALLDECOR99 Server-Side Firebase Auth & RBAC (Phase 1)', () => {
     );
     assert.equal(allowedActor.role, 'staff');
     assert.deepEqual(allowedActor.assignedCategories, ['wallpaper']);
+    const greenStaff = { ...allowedActor, assignedCategories: ['artificial-plants-green-walls'] };
+    assert.equal(isCategoryAuthorized(greenStaff, 'green-walls', true, true), true);
+    assert.equal(isCategoryAuthorized(greenStaff, 'green-walls', true), false);
+    assert.equal(isCategoryAuthorized(greenStaff, 'artificial-plants', true, true), false);
     assert.equal(isCategoryAuthorized(allowedActor, 'wallpaper', true), true);
     assert.equal(isCategoryAuthorized(allowedActor, 'flooring', true), false);
 
