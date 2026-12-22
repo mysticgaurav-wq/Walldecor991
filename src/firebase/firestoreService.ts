@@ -1213,7 +1213,7 @@ export async function fetchQuotationsFromFirestore(uid: string, role: UserRole):
         items: Array.isArray(data.items) ? (data.items as Quotation['items']) : [],
         includeInstallation: Boolean(data.includeInstallation),
         installationRatePercent: Number(data.installationRatePercent || 0),
-        gstPercent: Number(data.gstPercent || 18),
+        gstPercent: Number(data.gstPercent ?? 18),
         discountPercent: Number(data.discountPercent || 0),
         subtotal: Number(data.subtotal || 0),
         installationCost: Number(data.installationCost || 0),

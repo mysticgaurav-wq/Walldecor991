@@ -58,7 +58,11 @@ export function AuthModal() {
       await loginWithGoogle();
       setAuthModalOpen(false);
     } catch (err) {
-      setError(extractFriendlyErrorMessage(err));
+      if ((err as {code?:string})?.code === 'auth/unauthorized-domain') {
+        setError('Google sign-in is unavailable on this domain. Ask the project owner to check Firebase Authentication → Authorized domains for '+window.location.hostname);
+      } else {
+        setError(extractFriendlyErrorMessage(err));
+      }
     } finally {
       setBusy(false);
     }

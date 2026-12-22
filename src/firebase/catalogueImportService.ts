@@ -15,7 +15,7 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { db } from './config';
+import { db,auth as priceAuth } from './config';
 import {
   OperationType,
   clampSingleLine,
@@ -530,6 +530,8 @@ export async function publishDraftToProductInFirestore(
     throw new Error(`Draft "${draft.name}" is missing a valid Selling Price. Set a real price before publishing.`);
   }
 
+  // Keep V12 supplier references and original PDF names in the admin draft only.
+  const fromUniversal = (draft.sourceType === 'pdf' || draft.sourceType === 'images') && draft.sourceCatalogueName?.startsWith('WD12-');
   let finalCode = draft.code?.trim();
   if (!finalCode) {
     const [allocated] = await allocateSkuBatchTransactional(draft.categoryId, 1);
@@ -538,6 +540,7 @@ export async function publishDraftToProductInFirestore(
 
   const productId = sanitizeDocId(`prod-${finalCode}`, 'prod');
   const existing = existingProducts.find((p) => p.id === productId || p.code.toLowerCase() === finalCode!.toLowerCase());
+  if (fromUniversal && existing) throw new Error('Store code already exists. Choose another code.');
   const targetId = existing ? existing.id : productId;
 
   // Promote any private unpublished draft images (/private-drafts/...) into permanent public
@@ -581,7 +584,7 @@ export async function publishDraftToProductInFirestore(
   const productPayloadObj: Omit<Product, 'createdAt' | 'updatedAt'> & { id: string } = {
     id: targetId,
     code: finalCode,
-    supplierSku: draft.supplierSku,
+    supplierSku: fromUniversal ? undefined : draft.supplierSku,
     sourceCatalogueId: draft.sourceCatalogueId,
     sourcePageNumber: draft.sourcePageNumber,
     cropCoordinates: draft.cropCoordinates,
@@ -590,8 +593,8 @@ export async function publishDraftToProductInFirestore(
     categoryId: draft.categoryId,
     subcategory: draft.subcategory || 'Curated Collection',
     brand: draft.brand || 'WALLDECOR99 Studio',
-    collection: draft.collection || draft.sourceCatalogueName || 'New Arrivals',
-    catalogueName: draft.sourceCatalogueName,
+    collection: draft.collection || (!fromUniversal && draft.sourceCatalogueName) || 'New Arrivals',
+    catalogueName: fromUniversal ? undefined : draft.sourceCatalogueName,
     material: draft.material || 'Architectural Surface',
     color: draft.color || 'Natural Ivory',
     colors: draft.color ? [{ name: draft.color, hex: '#E8E2D8' }] : [{ name: 'Ivory', hex: '#FAF8F2' }],
@@ -645,7 +648,13 @@ export async function publishDraftToProductInFirestore(
 
   const firestorePayload = buildFirestoreProductPayload(productPayloadObj, !existing);
   const productRef = doc(db, 'products', targetId);
-  if (existing) {
+  if (fromUniversal) {
+    // The dashboard can have an incomplete or stale list of existing products.
+    await runTransaction(db, async tx => {
+      if ((await tx.get(productRef)).exists()) throw new Error('Store code already exists.');
+      tx.set(productRef, firestorePayload);
+    });
+  } else if (existing) {
     await updateDoc(productRef, firestorePayload);
   } else {
     await setDoc(productRef, firestorePayload);
@@ -1432,3 +1441,35 @@ export async function fetchCatalogueDashboardStatsFromFirestore(
   }
 }
 
+
+import {pricePatch} from '../utils/pricing134';
+export async function fillMissingRate(d:ProductDraftRecord,price:number){
+ if(!d.id||sanitizeDocId(d.id,'draft')!==d.id)throw Error('Invalid draft ID');
+ const ref=doc(db,'productDrafts',d.id);
+ return runTransaction(db,async tx=>{
+   const snapshot=await tx.get(ref);
+   if(!snapshot.exists())throw Error('Draft removed. Check All drafts.');
+   const patch=pricePatch(d,snapshot.data() as ProductDraftRecord,price);
+   tx.update(ref,{...patch,updatedAt:serverTimestamp()});
+   return {...d,...patch};
+ });
+}
+
+import {checkCurrent,priceChange} from '../utils/compare136';
+export async function updateMatchedPrices(items:Product[],next:number,actor:AuditActor){
+ if(priceAuth.currentUser?.uid!==actor.uid||actor.role!=='super_admin'||!items.length||items.length>20||new Set(items.map(p=>p.id)).size!==items.length||
+   items.some(p=>!p.id||p.id.includes('/')||p.categoryId!==items[0].categoryId||p.unit!==items[0].unit||!priceChange(p,next)))throw Error('Check category, price, MRP and selection.');
+ await runTransaction(db,async tx=>{
+   const refs=items.map(p=>doc(db,'products',p.id));
+   const snaps=await Promise.all(refs.map(r=>tx.get(r)));
+   snaps.forEach((s,i)=>{
+     if(!s.exists()||!checkCurrent(items[i],s.data() as Product))throw Error('Catalogue changed. Refresh before updating.');
+     tx.update(refs[i],{...priceChange(items[i],next)!,updatedAt:serverTimestamp()});
+   });
+ });
+ try{
+   await appendAuditLog(actor,'product.bulk_price_adjust','products','batch',
+    'Importer '+items.map(p=>p.code+' '+p.price).join(', ')+' to '+next);
+   return true;
+ }catch{return false}
+}

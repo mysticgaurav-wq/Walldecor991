@@ -194,6 +194,7 @@ interface AppContextValue {
   projects: SavedProject[];
   customers: CustomerRecord[];
   orders: OrderEnquiry[];
+  syncOrder14:(o:OrderEnquiry)=>void;
   enquiries: EnquiryRecord[];
   adminRegistry: AdminRegistryEntry[];
   staffRegistry: StaffRegistryEntry[];
@@ -238,6 +239,7 @@ interface AppContextValue {
   // Tool & Admin persistence actions
   saveProject: (project: Omit<SavedProject, 'id' | 'createdAt'>) => SavedProject;
   deleteProject: (id: string) => void;
+  syncQuote138: (q: Quotation) => void;
   saveQuotation: (quotation: Omit<Quotation, 'id' | 'quoteNumber' | 'createdAt'>) => Quotation;
   updateQuotationStatus: (id: string, status: Quotation['status']) => void;
   addProduct: (product: Omit<Product, 'id' | 'createdAt'>) => Product;
@@ -1100,14 +1102,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         showToast('Admin or Staff sign-in required to update quotation status');
         return;
       }
-      setQuotations((prev) => {
-        const next = prev.map((q) => (q.id === id ? { ...q, status } : q));
-        CatalogueRepository.saveQuotations(next);
-        return next;
-      });
-      void updateQuotationStatusInFirestore(id, status, actor).catch((err) => {
-        showToast(extractFriendlyErrorMessage(err));
-      });
+      void updateQuotationStatusInFirestore(id, status, actor)
+        .then(() => setQuotations(prev=>prev.map(q=>q.id===id?{...q,status}:q)))
+        .catch(err=>showToast(extractFriendlyErrorMessage(err)));
     },
     [getAuditActor, showToast]
   );
@@ -1413,9 +1410,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     (id: string, status: OrderEnquiry['status']) => {
       const actor = getAuditActor();
       if (!actor) return;
-      setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, status } : o)));
       void updateOrderStatusInFirestore(id, status, actor)
-        .then(() => showToast(`Order status updated to ${status}`))
+        .then(() => {setOrders(prev=>prev.map(o=>o.id===id?{...o,status}:o));showToast(`Order status updated to ${status}`)})
         .catch((err) => showToast(extractFriendlyErrorMessage(err)));
     },
     [getAuditActor, showToast]
@@ -1558,6 +1554,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     projects,
     customers,
     orders,
+    syncOrder14:o=>setOrders(prev=>[o,...prev.filter(v=>v.id!==o.id)]),
     enquiries,
     adminRegistry,
     staffRegistry,
@@ -1588,6 +1585,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     submitProductEnquiry,
     saveProject,
     deleteProject,
+    syncQuote138: q=>setQuotations(prev=>[q,...prev.filter(p=>p.id!==q.id)]),
     saveQuotation,
     updateQuotationStatus,
     addProduct,

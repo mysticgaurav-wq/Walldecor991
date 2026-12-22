@@ -46,6 +46,7 @@ export interface GeminiExtractedProductItem {
 }
 
 export interface GeminiPageParseResult {
+  usage?: { input: number; output: number };
   pageNumber: number;
   pageSummary: string;
   model: string;
@@ -83,6 +84,7 @@ export async function parsePdfPageViaServer(params: {
   pageNumber: number;
   imageDataUrl: string;
   pageText: string;
+  hybridCategory?: string;
   catalogue?: CatalogueDocument;
   signal?: AbortSignal;
   timeoutMs?: number;
@@ -91,6 +93,7 @@ export async function parsePdfPageViaServer(params: {
     throw new DOMException('Gemini extraction cancelled.', 'AbortError');
   }
   const authHeader = await getBearerAuthHeader();
+  params.signal?.throwIfAborted();
 
   const match = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/i.exec(params.imageDataUrl);
   if (!match) {
@@ -125,7 +128,8 @@ export async function parsePdfPageViaServer(params: {
         pageText: params.pageText,
         context: {
           catalogueTitle: params.catalogue?.title,
-          defaultCategoryId: params.catalogue?.categoryId,
+          defaultCategoryId: params.hybridCategory || params.catalogue?.categoryId,
+          mode: params.hybridCategory ? 'v12-review' : undefined,
           defaultBrand: params.catalogue?.brand,
           defaultCollection: params.catalogue?.collectionName,
           defaultMaterial: params.catalogue?.defaultMaterial,
@@ -159,6 +163,7 @@ export async function parsePdfPageViaServer(params: {
 
   return {
     pageNumber: payload.pageNumber ?? params.pageNumber,
+    usage: payload.usage,
     pageSummary: payload.pageSummary ?? '',
     model: payload.model ?? 'gemini-4-hydrogen',
     products: Array.isArray(payload.products) ? payload.products : [],

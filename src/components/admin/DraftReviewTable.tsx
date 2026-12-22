@@ -85,6 +85,8 @@ export function DraftReviewTable({
       if (d.status === 'published' || d.status === 'rejected') return false;
       if (!q) return true;
       return (
+        (d.collection || '').toLowerCase() === q ||
+        (d.supplierSku || '').toLowerCase().includes(q) ||
         d.name.toLowerCase().includes(q) ||
         (d.code || '').toLowerCase().includes(q) ||
         (d.brand || '').toLowerCase().includes(q) ||
@@ -92,6 +94,9 @@ export function DraftReviewTable({
       );
     });
   }, [drafts, search]);
+
+  const group = mode === 'drafts' && search.startsWith('WD12-')
+    ? visibleDrafts.find(d => d.collection === search) : undefined;
 
   const visiblePublished = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -282,6 +287,13 @@ export function DraftReviewTable({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {group && (
+            <div className="flex items-center gap-2">
+              {group.mediaGallery?.lifestyle && <ProtectedStorageImage src={group.mediaGallery.lifestyle}
+                alt="Shared room preview" className="h-20 w-28 rounded-lg object-contain" />}
+              <span className="text-xs">{visibleDrafts.length} colour drafts</span>
+            </div>
+          )}
           <input
             type="text"
             value={search}
@@ -518,6 +530,16 @@ export function DraftReviewTable({
                               ) : (
                                 <>
                                   <p className="font-semibold text-[#292929] truncate max-w-[200px]">{d.name}</p>
+                                  {d.collection?.startsWith('WD12-') && (
+                                    <button type="button" title={d.collection}
+                                      className="flex items-center gap-2 text-xs text-emerald-900 underline"
+                                      onClick={() => {
+                                        setSelectedIds([]);
+                                        setSearch(search === d.collection ? '' : d.collection || '');
+                                      }}>
+                                      {search === d.collection ? 'Show all drafts' : 'Show design colours'}
+                                    </button>
+                                  )}
                                   <p className="text-[11px] text-[#292929]/55">
                                     {d.dimensions || 'Missing dimensions'} · {d.unit}
                                   </p>
