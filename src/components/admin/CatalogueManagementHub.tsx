@@ -93,14 +93,14 @@ interface CatalogueManagementHubProps {
   onProductPublished: (product: Product) => void;
   onRefreshProducts: () => void;
   onRefreshCatalogueData: () => Promise<void>;
-  onJumpToAdminSection: (section: 'brands' | 'collections') => void;
+  onJumpToAdminSection: (section: 'brands' | 'collections' | 'universal-import') => void;
   onToast: (msg: string) => void;
 }
 
 const SUB_TABS: Array<{ id: CatalogueSubTab; label: string; icon: React.ElementType; superAdminOnly?: boolean }> = [
   { id: 'all-catalogues', label: 'All Catalogues', icon: BookOpen },
   { id: 'upload-catalogue', label: 'Upload New Catalogue', icon: Upload },
-  { id: 'pdf-import', label: 'AI PDF Parser', icon: FileText },
+  { id: 'pdf-import', label: 'Universal Importer', icon: FileText },
   { id: 'excel-csv', label: 'Excel & CSV Import', icon: FileSpreadsheet },
   { id: 'bulk-images', label: 'Bulk Images', icon: ImagePlus },
   { id: 'zip-import', label: 'ZIP Import', icon: Archive },
@@ -455,7 +455,9 @@ export function CatalogueManagementHub({
               key={tab.id}
               type="button"
               onClick={() => {
-                if (tab.id === 'brands' || tab.id === 'collections') {
+                if (tab.id === 'pdf-import') {
+                  onJumpToAdminSection('universal-import');
+                } else if (tab.id === 'brands' || tab.id === 'collections') {
                   onJumpToAdminSection(tab.id);
                 } else {
                   setActiveTab(tab.id);
@@ -573,10 +575,10 @@ export function CatalogueManagementHub({
                       <div className="flex items-center justify-between pt-2 border-t border-[#EDE6DB] gap-2">
                         <button
                           type="button"
-                          onClick={() => setActiveTab('pdf-import')}
+                          onClick={() => onJumpToAdminSection('universal-import')}
                           className="text-xs font-semibold text-[#8C6D3F] hover:text-[#292929] cursor-pointer"
                         >
-                          Extract Designs →
+                          Open importer →
                         </button>
                         <div className="flex items-center gap-1">
                           {isSuperAdmin && (
@@ -935,10 +937,10 @@ export function CatalogueManagementHub({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveTab('pdf-import')}
+                  onClick={() => onJumpToAdminSection('universal-import')}
                   className="h-8 px-3 rounded-xl bg-white border border-[#E8E2D8] hover:border-[#C5A574] text-xs font-semibold text-[#292929] cursor-pointer"
                 >
-                  Open PDF Extractor
+                  Open importer
                 </button>
               </div>
             </div>

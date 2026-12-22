@@ -1,3 +1,4 @@
+import {searchSnippet} from '../utils/listing135';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -45,6 +46,17 @@ export function ProductDetailPage() {
     () => products.find((p) => p.id === activeProductId) ?? products[0],
     [products, activeProductId]
   );
+
+  useEffect(()=>{
+    if(!product||product.id!==activeProductId)return;
+    const original=document.title, previous=document.querySelector<HTMLMetaElement>('meta[name="description"]');
+    const tag=previous||document.createElement('meta'), old=tag.content;
+    const snippet=searchSnippet(product.name,product.description);
+    document.title=snippet.title;
+    if(!previous){tag.name='description';document.head.appendChild(tag)}
+    tag.content=snippet.summary;
+    return ()=>{document.title=original;if(previous)tag.content=old;else tag.remove()};
+  },[product,activeProductId]);
 
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [selectedColor, setSelectedColor] = useState('');

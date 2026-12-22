@@ -1,3 +1,6 @@
+import {confirmedValue} from '../utils/unified14';
+import {Sales138} from '../components/admin/Sales138';
+import {Supplier137} from '../components/admin/Supplier137';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Archive,
@@ -66,6 +69,7 @@ import {
 } from '../types';
 import { formatCurrency } from '../utils/materialCalculator';
 import { ProductFormModal } from '../components/admin/ProductFormModal';
+import { UniversalImporter } from '../components/admin/UniversalImporter';
 import { CatalogueManagementHub } from '../components/admin/CatalogueManagementHub';
 import { PdfExtractionWorkspace } from '../components/admin/PdfExtractionWorkspace';
 import { SupplierManager } from '../components/admin/SupplierManager';
@@ -89,7 +93,7 @@ interface AdminNavItem {
 
 const ADMIN_NAV: AdminNavItem[] = [
   { id: 'overview', label: 'Dashboard Overview', icon: LayoutDashboard },
-  { id: 'pdf-import', label: 'AI PDF Uploader', icon: Sparkles },
+  { id: 'universal-import', label: 'Universal Importer V14', icon: Upload },
   { id: 'catalogue-hub', label: 'Catalogue Management', icon: Upload },
   { id: 'suppliers', label: 'Private Suppliers', icon: Lock, superAdminOnly: true },
   { id: 'products', label: 'Product Management', icon: Package },
@@ -131,7 +135,7 @@ export function AdminDashboardPage() {
     banners,
     catalogues,
     customers,
-    quotations,
+    quotations,syncQuote138,syncOrder14,
     orders,
     enquiries,
     adminRegistry,
@@ -177,10 +181,9 @@ export function AdminDashboardPage() {
     () =>
       ADMIN_NAV.filter((item) => {
         if (!isSuperAdmin && item.superAdminOnly) return false;
-        if (item.id === 'suppliers' && !FEATURE_FLAGS.inventoryAndProcurement) return false;
-        if (item.id === 'customers' && !FEATURE_FLAGS.crm) return false;
-        if (item.id === 'quotations' && !FEATURE_FLAGS.advancedBilling) return false;
-        if (item.id === 'orders' && !FEATURE_FLAGS.onlinePayments) return false;
+        // Customers stays behind the existing superAdminOnly check.
+        if (item.id === 'quotations' && !isSuperAdmin && !FEATURE_FLAGS.advancedBilling) return false;
+        if (item.id === 'orders' && !isSuperAdmin && !FEATURE_FLAGS.onlinePayments) return false;
         return true;
       }),
     [isSuperAdmin]
@@ -196,6 +199,8 @@ export function AdminDashboardPage() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [productModalOpen, setProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [customerQuery,setCustomerQuery]=useState('');
+  const foundCustomers=customers.filter(c=>[c.name,c.phone,c.city,c.email].some(v=>v?.toLowerCase().includes(customerQuery.trim().toLowerCase())));
   const [productSearch, setProductSearch] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -248,6 +253,7 @@ export function AdminDashboardPage() {
 
   // Phase 3 Catalogue Management & Bulk Import live Firestore state
   const [suppliers, setSuppliers] = useState<SupplierRecord[]>([]);
+  const [catalogueTab, setCatalogueTab] = useState<'all-catalogues'|'draft-products'|'import-history'|'excel-csv'>('all-catalogues');
   const [productDrafts, setProductDrafts] = useState<ProductDraftRecord[]>([]);
   const [importJobs, setImportJobs] = useState<ImportJobRecord[]>([]);
   const [importErrors, setImportErrors] = useState<ImportErrorRecord[]>([]);
@@ -313,12 +319,7 @@ export function AdminDashboardPage() {
     );
   }, [products, productSearch]);
 
-  const totalPipelineValue = useMemo(
-    () =>
-      quotations.reduce((sum, q) => sum + q.grandTotal, 0) +
-      orders.reduce((sum, o) => sum + o.totalValue, 0),
-    [quotations, orders]
-  );
+  const confirmedOrders = useMemo(() => confirmedValue(orders), [orders]);
 
   // ============================================================================
   // RBAC ACCESS GATE — Unauthorized Customers & Guests cannot enter Admin Studio
@@ -505,6 +506,7 @@ export function AdminDashboardPage() {
             key={item.id}
             type="button"
             onClick={() => {
+              if (item.id === 'catalogue-hub') setCatalogueTab('all-catalogues');
               setAdminSection(item.id);
               setMobileNavOpen(false);
             }}
@@ -589,12 +591,12 @@ export function AdminDashboardPage() {
             </button>
             <button
               type="button"
-              onClick={() => setAdminSection('pdf-import')}
+              onClick={() => setAdminSection('universal-import')}
               className="h-10 px-3.5 rounded-xl bg-[#FAF8F2] border border-[#C5A574] hover:bg-[#EDE6DB] text-[#292929] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <Sparkles className="w-4 h-4 text-[#8C6D3F]" />
-              <span className="hidden sm:inline">AI PDF Uploader</span>
-              <span className="sm:hidden">AI PDF</span>
+              <span className="hidden sm:inline">Universal Importer</span>
+              <span className="sm:hidden">Import</span>
             </button>
             <button
               type="button"
@@ -611,6 +613,20 @@ export function AdminDashboardPage() {
         </header>
 
         <div className="flex-1 p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto space-y-6">
+          {adminSection === 'universal-import' && authUser && hasAdminAccess && (
+            <UniversalImporter
+              categories={categories.filter(c => c.id !== 'all-products')}
+              key={authUser.uid}
+              directory={isSuperAdmin?suppliers:[]}
+              products={products}
+              drafts={productDrafts}
+              onPublished={upsertProductInState}
+              codes={[...products, ...productDrafts].map(p => p.code || '')}
+              actor={{uid:authUser.uid,email:authUser.email || '',role:isSuperAdmin ? 'super_admin' : 'staff'}}
+              refresh={loadCatalogueModuleData}
+              open={tab => { setCatalogueTab(tab); setAdminSection('catalogue-hub'); }}
+            />
+          )}
           {/* 0A. DEDICATED AI PDF PRODUCT UPLOADER (Storage + Gemini AI + Instant Web App Sync) */}
           {adminSection === 'pdf-import' && authUser && (
             <PdfExtractionWorkspace
@@ -646,7 +662,7 @@ export function AdminDashboardPage() {
           {/* 0. ADVANCED CATALOGUE MANAGEMENT & BULK IMPORT HUB */}
           {adminSection === 'catalogue-hub' && authUser && (
             <CatalogueManagementHub
-              initialTab="all-catalogues"
+              initialTab={catalogueTab}
               catalogues={catalogues}
               products={products}
               categories={categories}
@@ -701,7 +717,12 @@ export function AdminDashboardPage() {
           )}
 
           {/* 0B. PRIVATE SUPPLIER DIRECTORY */}
-          {adminSection === 'suppliers' && authUser && (
+          {adminSection === 'suppliers' && authUser && hasAdminAccess && isSuperAdmin && (
+            <>
+            {isSuperAdmin&&<Supplier137 key={authUser.uid} actor={{uid:authUser.uid,email:authUser.email||'',role:'super_admin'}}
+              suppliers={suppliers} products={products} jobs={importJobs} drafts={productDrafts}
+              history={priceHistory} details={privateDetailsMap} sync={upsertProductInState} refresh={loadCatalogueModuleData}
+              saved={rows=>setPrivateDetailsMap(prev=>({...prev,...Object.fromEntries(rows.map(r=>[r.productId,r]))}))}/>}
             <SupplierManager
               suppliers={suppliers}
               categories={categories}
@@ -714,6 +735,7 @@ export function AdminDashboardPage() {
               onSuppliersChange={setSuppliers}
               onToast={showToast}
             />
+            </>
           )}
 
           {/* 1. OVERVIEW */}
@@ -770,11 +792,11 @@ export function AdminDashboardPage() {
                   <p className="text-[11px] text-[#292929]/55 mt-1">{customers.length} users</p>
                 </div>
                 <div className="bg-white rounded-2xl p-5 border border-[#E8E2D8]">
-                  <p className="text-xs text-[#292929]/55">Pipeline Value</p>
+                  <p className="text-xs text-[#292929]/55">Confirmed order value</p>
                   <p className="font-display text-2xl sm:text-3xl font-semibold text-[#8C6D3F] mt-1 tabular-nums">
-                    {formatCurrency(totalPipelineValue, settings.currencySymbol)}
+                    {formatCurrency(confirmedOrders, settings.currencySymbol)}
                   </p>
-                  <p className="text-[11px] text-[#292929]/55 mt-1">Firestore synced</p>
+                  <p className="text-[11px] text-[#292929]/55 mt-1">Loaded orders · includes dispatched and delivered</p>
                 </div>
               </div>
 
@@ -837,11 +859,11 @@ export function AdminDashboardPage() {
                   <div className="pt-2 border-t border-[#EDE6DB]">
                     <button
                       type="button"
-                      onClick={() => setAdminSection('pdf-import')}
+                      onClick={() => setAdminSection('universal-import')}
                       className="w-full h-10 px-4 rounded-xl bg-[#292929] hover:bg-[#3D3D3D] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <Sparkles className="w-4 h-4 text-[#C5A574]" />
-                      Open AI PDF Product Uploader (PDF → Storage + Auto-Add Products)
+                      Open importer · Upload → Review → Publish
                     </button>
                   </div>
                 </section>
@@ -1607,7 +1629,11 @@ export function AdminDashboardPage() {
           {/* 12. CUSTOMERS */}
           {adminSection === 'customers' && isSuperAdmin && (
             <div className="bg-white rounded-2xl border border-[#E8E2D8] divide-y divide-[#EDE6DB]">
-              {customers.map((c) => (
+              <div className="p-4">
+                <input value={customerQuery} onChange={e=>setCustomerQuery(e.target.value)} className="rounded-xl p-3 border w-full" placeholder="Find customer by phone, name, email or city"/>
+                <p className="text-xs mt-2">{foundCustomers.length} matching accounts</p>
+              </div>
+              {foundCustomers.map((c) => (
                 <div key={c.id} className="p-4 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-sm font-semibold text-[#292929]">
@@ -1633,7 +1659,8 @@ export function AdminDashboardPage() {
           )}
 
           {/* 13. QUOTATIONS */}
-          {adminSection === 'quotations' && (
+          {adminSection === 'quotations' && hasAdminAccess && authUser && isSuperAdmin && <Sales138 key={authUser.uid} uid={authUser.uid} products={products} details={privateDetailsMap} quotes={quotations} sync={syncQuote138} orders={orders} ordered={syncOrder14}/>}
+          {adminSection === 'quotations' && hasAdminAccess && (isSuperAdmin || FEATURE_FLAGS.advancedBilling) && (
             <div className="bg-white rounded-2xl border border-[#E8E2D8] divide-y divide-[#EDE6DB]">
               {quotations.map((q) => (
                 <div key={q.id} className="p-5 flex flex-wrap items-center justify-between gap-4">
@@ -1674,7 +1701,7 @@ export function AdminDashboardPage() {
           )}
 
           {/* 14. ORDERS */}
-          {adminSection === 'orders' && (
+          {adminSection === 'orders' && hasAdminAccess && (isSuperAdmin || FEATURE_FLAGS.onlinePayments) && (
             <div className="bg-white rounded-2xl border border-[#E8E2D8] divide-y divide-[#EDE6DB]">
               {orders.map((ord) => (
                 <div key={ord.id} className="p-5 flex flex-wrap items-center justify-between gap-4">

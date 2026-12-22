@@ -634,6 +634,7 @@ export type AppPage =
   | 'admin';
 
 export type AdminSection =
+  | 'universal-import'
   | 'overview'
   | 'catalogue-hub'
   | 'suppliers'
